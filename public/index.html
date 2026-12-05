@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VF Card Manager</title>
+<style>
+  :root { --red: #c0392b; --ink: #1c1c1e; --muted: #6b6b70; --line: #e3e3e6; --bg: #fafafa; --card: #fff; --green: #1e7d32; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--ink); color: #fff; padding: 18px 20px; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: .04em; }
+  header p { margin: 4px 0 0; color: #bbb; font-size: 13px; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 18px; }
+  h2 { margin: 0 0 4px; font-size: 17px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; }
+  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  input, select, textarea { font: inherit; color: var(--ink); padding: 7px 9px; border: 1px solid #cfcfd4; border-radius: 6px; background: #fff; min-width: 0; }
+  input[type="color"] { padding: 2px; width: 44px; height: 34px; }
+  button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; }
+  button.secondary { background: #fff; color: var(--ink); border-color: #cfcfd4; }
+  button.danger { background: #fff; color: var(--red); border-color: var(--red); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.armed { background: var(--red); border-color: var(--red); color: #fff; }
+  .msg { font-size: 13px; margin: 8px 0 0; min-height: 1.2em; }
+  .msg.ok { color: var(--green); }
+  .msg.err { color: var(--red); }
+  .empty { color: var(--muted); font-size: 13px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .vfcard { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+  .vfcard .stripe { height: 6px; }
+  .vfcard .body { padding: 12px 14px; }
+  .vfcard .label { font-size: 10px; letter-spacing: .18em; color: var(--muted); text-transform: uppercase; }
+  .vfcard h3 { margin: 2px 0 0; font-size: 19px; }
+  .vfcard .ring { color: var(--muted); font-size: 13px; }
+  .vfcard .rank { margin-top: 8px; font-weight: 600; }
+  .vfcard .title { color: var(--muted); font-size: 13px; }
+  .vfcard .stats { margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .vfcard .notes { margin-top: 8px; font-size: 13px; white-space: pre-wrap; color: #444; }
+  .vfcard .actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .vfcard .actions button { padding: 4px 9px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .bar { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; min-width: 90px; }
+  .bar > div { height: 100%; background: var(--red); }
+  details { margin-top: 10px; }
+  details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+  pre { background: #f4f4f6; border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; font-size: 12px; }
+  code { font-size: 12px; }
+  .profile { font-size: 13px; }
+  footer { color: var(--muted); font-size: 12px; padding: 0 20px 30px; max-width: 980px; margin: 0 auto; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>VF Card Manager</h1>
+  <p>Personal Virtua Fighter access cards — match log, RetroAchievements, RetroArch, Flycast VF.Net, VFMania, Cloudflare cloud save.</p>
+</header>
+<main>
+  <section id="cards-section">
+    <h2>Personal VF Access Cards</h2>
+    <p class="sub">One card per character. Rank follows the Kyu/Dan ladder; after Master, pick a title from the tree your win rate puts you in.</p>
+    <div class="cards" id="cards"></div>
+    <p class="empty" id="cards-empty" hidden>No cards yet — add your first one below.</p>
+    <form id="card-form">
+      <label>Character <input name="character" required placeholder="Akira Yuki"></label>
+      <label>Ring name <input name="ringName" placeholder="e.g. salveX"></label>
+      <label>Rank <select name="rank" id="rank-select"></select></label>
+      <label>Title <select name="title" id="title-select"></select></label>
+      <label>Accent <input type="color" name="accent" value="#c0392b"></label>
+      <label>Notes <input name="notes" placeholder="main, style, goals…"></label>
+      <button type="submit">Add card</button>
+    </form>
+    <p class="msg" id="card-msg"></p>
+  </section>
+
+  <section>
+    <h2>Match Log</h2>
+    <p class="sub">Log a win or loss per card. The card's record, win rate and streak are derived from this log.</p>
+    <form id="match-form">
+      <label>Card <select name="cardId" id="match-card"></select></label>
+      <label>Result <select name="result"><option value="win">Win</option><option value="loss">Loss</option></select></label>
+      <label>Source <select name="source" id="match-source"></select></label>
+      <label>Opponent <input name="opponent" placeholder="optional"></label>
+      <label>Note <input name="note" placeholder="optional"></label>
+      <button type="submit">Log match</button>
+    </form>
+    <p class="msg" id="match-msg"></p>
+    <table id="match-table"><thead><tr><th>When</th><th>Card</th><th>Result</th><th>Source</th><th>Opponent</th><th></th></tr></thead><tbody></tbody></table>
+    <p class="empty" id="match-empty" hidden>No matches logged yet.</p>
+  </section>
+
+  <section>
+    <h2>RetroAchievements</h2>
+    <p class="sub">Server-side sync with your RA username + web API key (RA Settings → Keys). The key is stored locally and never shown again.</p>
+    <form id="ra-form">
+      <label>RA username <input name="username" id="ra-username" autocomplete="off"></label>
+      <label>Web API key <input name="apiKey" id="ra-apikey" type="password" autocomplete="off" placeholder="leave blank to keep saved key"></label>
+      <button type="submit">Save RA settings</button>
+      <button type="button" id="ra-sync" class="secondary">Sync now</button>
+    </form>
+    <p class="msg" id="ra-msg"></p>
+    <div id="ra-summary"></div>
+    <table id="ra-table"><thead><tr><th>Game</th><th>Progress</th><th>Hardcore</th><th>Points</th><th></th></tr></thead><tbody></tbody></table>
+    <p class="empty" id="ra-empty">No RA games yet — sync after saving your key, or add a game below.</p>
+    <form id="ra-game-form">
+      <label>Game ID <input name="raGameId" type="number" required placeholder="e.g. 14304"></label>
+      <label>Label <input name="label" required placeholder="Virtua Fighter (32X)"></label>
+      <label>System <input name="system" placeholder="32X"></label>
+      <button type="submit" class="secondary">Add game</button>
+    </form>
+    <p class="msg" id="ra-game-msg"></p>
+    <details>
+      <summary>Find a missing game ID (e.g. VF2 on Saturn)</summary>
+      <p class="sub">Searches the console's full game list on RetroAchievements with your key and shows Virtua Fighter matches. The VF2 Saturn set exists (77 achievements) but its game ID is not confirmed yet — use this to find it.</p>
+      <form id="ra-discover-form">
+        <label>Console <select name="consoleId" id="ra-console"></select></label>
+        <button type="submit" class="secondary">Search</button>
+      </form>
+      <p class="msg" id="ra-discover-msg"></p>
+      <div id="ra-discover"></div>
+    </details>
+    <div id="ra-unlocks"></div>
+  </section>
+
+  <section>
+    <h2>RetroArch Import</h2>
+    <p class="sub">Upload <code>.lpl</code> playlist files and <code>.lrtl</code> runtime logs. Virtua Fighter entries only — everything else is skipped. Playtime and last played are imported; link a record to a card to count its playtime on that card.</p>
+    <form id="retro-form">
+      <label>Files <input type="file" name="files" multiple accept=".lpl,.lrtl"></label>
+      <button type="submit">Import</button>
+    </form>
+    <p class="msg" id="retro-msg"></p>
+    <table id="retro-table"><thead><tr><th>Game</th><th>Core</th><th>Playtime</th><th>Last played</th><th>Source file</th><th>Card</th><th></th></tr></thead><tbody></tbody></table>
+    <p class="empty" id="retro-empty" hidden>No RetroArch records yet.</p>
+  </section>
+
+  <section>
+    <h2>mr-finster Recomps</h2>
+    <p class="sub">Record which VF recomps are installed. Upload a recomp's <code>settings.ini</code> (tutorial lesson/fighter, completed lessons) or <code>log.txt</code> (session info) to parse it.</p>
+    <form id="recomp-form">
+      <label>Name <input name="name" required placeholder="vf2-recomp"></label>
+      <label>Version <input name="version" placeholder="e.g. 2.1"></label>
+      <label>Path <input name="path" placeholder="/path/to/vf2-recomp"></label>
+      <label>Notes <input name="notes"></label>
+      <button type="submit">Add recomp</button>
+    </form>
+    <p class="msg" id="recomp-msg"></p>
+    <div id="recomps"></div>
+    <p class="empty" id="recomp-empty" hidden>No recomps recorded yet.</p>
+  </section>
+
+  <section>
+    <h2>Flycast VF.Net</h2>
+    <p class="sub">Flycast v2.2+ emulates the NAOMI VF4 RFID card reader and talks to the VF.Net server at vfnet.flyca.st. Register a <code>.card</code> file by <b>name + size only</b> — the .card binary is never uploaded or parsed here. A real .card is 128 bytes. Sync fetches your live player page from the server.</p>
+    <form id="vfnet-form">
+      <label>Card file name <input name="fileName" required placeholder="e.g. vf4-evo.card"></label>
+      <label>File size (bytes) <input name="fileSize" type="number" placeholder="128"></label>
+      <label>Game <select name="gameVersion"><option value="0">VF4 (vanilla)</option><option value="1">VF4 Evolution</option><option value="2">VF4 Final Tuned</option></select></label>
+      <label>VF.Net player ID <input name="playerId" placeholder="from your player page URL, e.g. 7520857"></label>
+      <button type="submit">Register card</button>
+    </form>
+    <p class="msg" id="vfnet-msg"></p>
+    <details>
+      <summary>Vanilla access-code calculator</summary>
+      <p class="sub">Vanilla VF4 player IDs are MD5-based access codes derived from the card's internal ID (big-endian int32 at offset 4 of the .card). Paste that ID as a decimal or <code>0x</code> hex number.</p>
+      <form id="vfnet-code-form">
+        <label>Card internal ID <input name="cardId" required placeholder="e.g. 1399862103 or 0x53703357"></label>
+        <button type="submit" class="secondary">Compute access code</button>
+      </form>
+      <p class="msg" id="vfnet-code-msg"></p>
+    </details>
+    <div id="vfnet-cards"></div>
+    <p class="empty" id="vfnet-empty" hidden>No .card files registered yet.</p>
+  </section>
+
+  <section>
+    <h2>VFMania</h2>
+    <p class="sub">Import a public VF5 R.E.V.O. player card from vfmania.com. VFMania cards carry <b>no win/loss record</b> — none is shown or invented.</p>
+    <form id="vfmania-form">
+      <label>Username or profile URL <input name="input" required placeholder="salveX or https://vfmania.com/ko/players/salveX" style="min-width:280px"></label>
+      <button type="submit">Import</button>
+    </form>
+    <p class="msg" id="vfmania-msg"></p>
+    <div id="vfmania"></div>
+    <p class="empty" id="vfmania-empty" hidden>No VFMania profiles linked yet.</p>
+  </section>
+
+  <section>
+    <h2>Cloud Save (Cloudflare Workers KV)</h2>
+    <p class="sub">One key (<code id="cloud-key"></code>) holding all cards + match log as JSON. Free tier: 100k reads/day, 1k writes/day, 1GB storage, 25 MiB max value, 1 write/sec per key. Credentials are stored locally only and never shown again.</p>
+    <form id="cloud-form">
+      <label>Mode <select name="mode" id="cloud-mode"><option value="direct">Direct KV REST API</option><option value="worker">My Worker</option></select></label>
+      <span id="cloud-direct-fields" class="row">
+        <label>Account ID <input name="accountId" id="cloud-account" autocomplete="off"></label>
+        <label>Namespace ID <input name="namespaceId" id="cloud-namespace" autocomplete="off"></label>
+        <label>API token <input name="apiToken" type="password" autocomplete="off" placeholder="leave blank to keep saved token"></label>
+      </span>
+      <span id="cloud-worker-fields" class="row" hidden>
+        <label>Worker URL <input name="workerUrl" id="cloud-worker" placeholder="https://vf-cards.&lt;you&gt;.workers.dev" style="min-width:260px"></label>
+        <label>SYNC_KEY <input name="syncKey" type="password" autocomplete="off" placeholder="leave blank to keep saved key"></label>
+      </span>
+      <button type="submit">Save cloud settings</button>
+    </form>
+    <p class="msg" id="cloud-msg"></p>
+    <div class="row">
+      <button id="cloud-push">Push to cloud</button>
+      <button id="cloud-pull" class="secondary">Pull from cloud</button>
+      <button id="cloud-delete" class="danger">Delete cloud value</button>
+      <span class="sub" id="cloud-status"></span>
+    </div>
+    <details>
+      <summary>Worker setup (copy-paste snippet)</summary>
+      <p class="sub">Create a KV namespace in Cloudflare (Workers &amp; Pages → KV), bind it as <code>VF_CARDS</code>, optionally set a <code>SYNC_KEY</code> secret, deploy this Worker, then paste its URL above.</p>
+      <pre id="worker-snippet">Loading…</pre>
+      <button type="button" id="worker-copy" class="secondary">Copy snippet</button>
+    </details>
+  </section>
+</main>
+<footer>
+  Honest limits: RetroAchievements sync needs your own RA key. VF.Net sync needs a card registered on vfnet.flyca.st (upload the .card there once) — this app never parses .card contents. VFMania has no W/L record. Cloud push/pull is untested against a live Cloudflare account in the lab; the first real sync is yours to verify. VF2 (Saturn) has no confirmed RetroAchievements game ID yet — use the in-app discover tool once your key is saved.
+</footer>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let STATE = null;
+
+function msg(id, text, ok) { const el = $(id); el.textContent = text || ""; el.className = "msg" + (ok === true ? " ok" : ok === false ? " err" : ""); }
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+async function postJson(path, body) {
+  return api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
+}
+function fmtPlaytime(sec) {
+  sec = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  if (h > 0) return h + "h " + m + "m";
+  if (m > 0) return m + "m " + s + "s";
+  return s + "s";
+}
+function statsLine(s) {
+  const rate = s.winRate === null ? "—" : s.winRate.toFixed(1) + "%";
+  const streak = s.streak.type === "none" ? "no streak" : (s.streak.type === "win" ? "W" : "L") + s.streak.count;
+  return s.wins + "–" + s.losses + " · " + rate + " · " + streak;
+}
+
+async function load() {
+  STATE = await api("/api/state");
+  render();
+}
+
+function render() {
+  const st = STATE;
+  $("#rank-select").innerHTML = st.meta.ranks.map((r) => `<option>${esc(r)}</option>`).join("");
+  const titleGroups = Object.entries(st.meta.titles).map(([band, titles]) =>
+    `<optgroup label="${esc(band)}">${titles.map((t) => `<option>${esc(t)}</option>`).join("")}</optgroup>`).join("");
+  $("#title-select").innerHTML = `<option value="">— none —</option>` + titleGroups;
+  $("#match-source").innerHTML = st.meta.matchSources.map((s) => `<option>${esc(s)}</option>`).join("");
+  $("#ra-console").innerHTML = Object.entries(st.ra.consoles).map(([name, id]) => `<option value="${id}">${esc(name)} (${id})</option>`).join("");
+  $("#cloud-key").textContent = st.cloud.key;
+
+  $("#cards-empty").hidden = st.cards.length > 0;
+  $("#cards").innerHTML = st.cards.map((c) => `
+    <div class="vfcard">
+      <div class="stripe" style="background:${esc(c.accent)}"></div>
+      <div class="body">
+        <div class="label">Personal VF Access Card</div>
+        <h3>${esc(c.character)}</h3>
+        <div class="ring">${esc(c.ring_name) || "—"}</div>
+        <div class="rank">${esc(c.rank)}${c.title ? " · " + esc(c.title) : ""}</div>
+        <div class="stats">${esc(statsLine(c.stats))}</div>
+        <div class="stats">Playtime: ${esc(fmtPlaytime(c.playtime_seconds))}</div>
+        ${c.notes ? `<div class="notes">${esc(c.notes)}</div>` : ""}
+        <div class="actions">
+          <button data-win="${c.id}">+ Win</button>
+          <button data-loss="${c.id}">+ Loss</button>
+          <button class="secondary" data-export="${c.id}">Export JSON</button>
+          <button class="danger" data-del-card="${c.id}">Delete</button>
+        </div>
+      </div>
+    </div>`).join("");
+  $("#match-card").innerHTML = st.cards.map((c) => `<option value="${c.id}">${esc(c.character)}${c.ring_name ? " (" + esc(c.ring_name) + ")" : ""}</option>`).join("");
+
+  $("#match-empty").hidden = st.matches.length > 0;
+  const cardById = Object.fromEntries(st.cards.map((c) => [c.id, c.character]));
+  $("#match-table tbody").innerHTML = st.matches.map((m) => `<tr>
+    <td>${esc(String(m.played_at).slice(0, 16))}</td><td>${esc(cardById[m.card_id] || "?")}</td>
+    <td>${m.result === "win" ? "Win" : "Loss"}</td><td>${esc(m.source)}</td><td>${esc(m.opponent)}</td>
+    <td><button class="danger" data-del-match="${m.id}">Delete</button></td></tr>`).join("");
+
+  $("#ra-username").value = st.ra.username;
+  $("#ra-msg").textContent = st.ra.hasApiKey ? "RA key saved." : "No RA key saved yet.";
+  $("#ra-msg").className = "msg" + (st.ra.hasApiKey ? " ok" : "");
+  const sum = st.ra.summary;
+  $("#ra-summary").innerHTML = sum ? `<p class="profile"><b>${esc(sum.username)}</b> — ${esc(sum.totalPoints)} points (${esc(sum.totalSoftcorePoints)} softcore)${sum.rank ? " · rank #" + esc(sum.rank) : ""} · synced ${esc(sum.fetchedAt)}</p>` : "";
+  const rows = st.ra.games.map((g) => {
+    const snap = st.ra.snapshots[g.ra_game_id];
+    const pct = snap && snap.numPossibleAchievements ? Math.round(100 * snap.numAchieved / snap.numPossibleAchievements) : 0;
+    return `<tr><td>${esc(g.label)}<br><span class="sub">${esc(g.system)} · RA #${g.ra_game_id}</span></td>
+      <td>${snap ? esc(snap.numAchieved) + " / " + esc(snap.numPossibleAchievements) + ` <div class="bar"><div style="width:${pct}%"></div></div>` : "not synced yet"}</td>
+      <td>${snap ? esc(snap.numAchievedHardcore) + " hardcore" : "—"}</td>
+      <td>${snap ? esc(snap.scoreAchieved) + " / " + esc(snap.possibleScore) : "—"}</td>
+      <td><button class="danger" data-del-ragame="${g.ra_game_id}">Remove</button></td></tr>`;
+  }).join("");
+  $("#ra-table tbody").innerHTML = rows;
+  $("#ra-empty").hidden = st.ra.games.length > 0;
+  const vfUnlocks = (sum?.recentAchievements || []).filter((a) => st.ra.games.some((g) => g.ra_game_id === a.gameId));
+  $("#ra-unlocks").innerHTML = vfUnlocks.length ? `<h3 style="margin-top:14px">Recent VF unlocks</h3><table><thead><tr><th>Game</th><th>Achievement</th><th>Points</th><th>Mode</th><th>When</th></tr></thead><tbody>${
+    vfUnlocks.map((a) => `<tr><td>${esc(a.gameTitle)}</td><td>${esc(a.title)}</td><td>${esc(a.points)}</td><td>${a.hardcore ? "Hardcore" : "Softcore"}</td><td>${esc(a.date || "")}</td></tr>`).join("")}</tbody></table>` : "";
+
+  $("#retro-empty").hidden = st.retroarch.length > 0;
+  $("#retro-table tbody").innerHTML = st.retroarch.map((r) => `<tr>
+    <td>${esc(r.label)}</td><td>${esc(r.core_name || "—")}</td><td>${esc(fmtPlaytime(r.playtime_seconds))}</td>
+    <td>${esc(r.last_played || "—")}</td><td>${esc(r.source_file)}</td>
+    <td><select data-retro-link="${r.id}"><option value="">— none —</option>${st.cards.map((c) => `<option value="${c.id}" ${r.card_id === c.id ? "selected" : ""}>${esc(c.character)}</option>`).join("")}</select></td>
+    <td><button class="danger" data-del-retro="${r.id}">Delete</button></td></tr>`).join("");
+
+  $("#recomp-empty").hidden = st.recomps.length > 0;
+  $("#recomps").innerHTML = st.recomps.map((r) => {
+    const settings = r.settings_json ? JSON.parse(r.settings_json) : null;
+    const log = r.log_summary ? JSON.parse(r.log_summary) : null;
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      <b>${esc(r.name)}</b> ${r.version ? esc(r.version) : ""} ${r.path ? `<span class="sub">${esc(r.path)}</span>` : ""} ${r.notes ? `<span class="sub">— ${esc(r.notes)}</span>` : ""}
+      <button class="danger" data-del-recomp="${r.id}" style="float:right">Delete</button>
+      ${settings ? `<p class="profile">Tutorial: lesson ${esc(settings.tutorialLesson ?? "—")}, fighter ${esc(settings.tutorialFighter ?? "—")}, done: ${esc(Object.entries(settings.tutorialDone).map(([f, v]) => f + "=" + v).join(", ") || "none")}${Object.keys(settings.other).length ? " · other: " + esc(Object.entries(settings.other).map(([k, v]) => k + "=" + v).join(", ")) : ""}</p>` : ""}
+      ${log ? `<p class="profile">log.txt: ${esc(log.lines)} lines${log.tutorialMentions.length ? " · tutorial: " + esc(log.tutorialMentions.join(" | ")) : ""}${log.rendererLines.length ? " · " + esc(log.rendererLines.join(" | ")) : ""}</p>` : ""}
+      <form data-recomp-upload="${r.id}" style="margin-top:6px">
+        <label>Parse <input type="file" name="file" accept=".ini,.txt" required></label>
+        <button type="submit" class="secondary">Upload settings.ini / log.txt</button>
+      </form></div>`;
+  }).join("");
+
+  $("#vfnet-empty").hidden = st.vfnetCards.length > 0;
+  $("#vfnet-cards").innerHTML = st.vfnetCards.map((v) => {
+    const p = v.profile_json ? JSON.parse(v.profile_json) : null;
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      <b>${esc(v.file_name)}</b> <span class="sub">${esc(v.file_size)} bytes · ${esc(st.meta.vfnetGames[v.game_version] || v.game_version)} · player ID ${esc(v.player_id || "— not set —")}</span>
+      <button class="danger" data-del-vfnet="${v.id}" style="float:right">Delete</button>
+      <div class="row" style="margin-top:6px">
+        <button data-vfnet-sync="${v.id}">Sync from VF.Net</button>
+        ${v.player_id ? `<a href="https://vfnet.flyca.st/ui/player?id=${encodeURIComponent(v.player_id)}" target="_blank" rel="noopener">Open player page</a>` : ""}
+        ${p ? `<button class="secondary" data-vfnet-create="${v.id}">Create personal card</button>` : ""}
+      </div>
+      ${p ? `<p class="profile"><b>${esc(p.ringName || "—")}</b> — ${esc(p.character || "?")} · Level ${esc(p.level ?? "?")} · ${esc(p.expPoints ?? "?")} XP · ${esc(p.wins ?? "?")}W–${esc(p.losses ?? "?")}L${p.clanName ? " · clan " + esc(p.clanName) : ""}${p.presentation ? "<br>“" + esc(p.presentation) + "”" : ""}${p.matches?.length ? "<br>Recent matches: " + esc(p.matches.slice(0, 5).map((m) => m.date + " " + m.winner + " beat " + m.looser + " (x" + m.chainOfWin + ")").join("; ")) : ""}</p>
+      <p class="sub">Last sync: ${esc(v.last_sync || "never")}</p>` : `<p class="empty">Not synced yet — sync pulls the live profile from vfnet.flyca.st.</p>`}
+    </div>`;
+  }).join("");
+
+  $("#vfmania-empty").hidden = st.vfmania.length > 0;
+  $("#vfmania").innerHTML = st.vfmania.map((v) => {
+    const p = v.profile_json ? JSON.parse(v.profile_json) : null;
+    if (!p) return `<div><b>${esc(v.username)}</b> — no profile saved.</div>`;
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      <b>${esc(p.username)}</b> <span class="sub"><a href="${esc(v.profile_url)}" target="_blank" rel="noopener">vfmania.com</a> · fetched ${esc(v.fetched_at || "")}</span>
+      <button class="danger" data-del-vfmania="${v.id}" style="float:right">Disconnect</button>
+      <p class="profile">Main: <b>${esc(p.mainCharacter || "—")}</b> · Sub: ${esc(p.subCharacter || "—")}<br>
+      In-game ID: ${esc(p.inGameId || "—")} · Controller: ${esc(p.controller || "—")} · Plays: ${esc(p.playSchedule || "—")} · Region: ${esc(p.region || "—")}<br>
+      Rank: <b>${esc(p.rank || "—")}${p.rankLevel ? " · Lv." + esc(p.rankLevel) : ""}</b><br>
+      ${p.tagline ? "“" + esc(p.tagline) + "”<br>" : ""}${p.happyWhen ? "Happy when: " + esc(p.happyWhen) + "<br>" : ""}${p.angryWhen ? "Angry when: " + esc(p.angryWhen) + "<br>" : ""}${p.youtube ? `<a href="${esc(p.youtube)}" target="_blank" rel="noopener">YouTube</a><br>` : ""}<span class="sub">No win/loss record on VFMania.</span></p>
+      <div class="row"><button class="secondary" data-vfmania-refresh="${v.id}">Re-import</button><button class="secondary" data-vfmania-create="${v.id}">Create personal card</button></div>
+    </div>`;
+  }).join("");
+
+  $("#cloud-mode").value = st.cloud.mode;
+  $("#cloud-account").value = st.cloud.accountId;
+  $("#cloud-namespace").value = st.cloud.namespaceId;
+  $("#cloud-worker").value = st.cloud.workerUrl;
+  $("#cloud-direct-fields").hidden = st.cloud.mode !== "direct";
+  $("#cloud-worker-fields").hidden = st.cloud.mode !== "worker";
+  $("#cloud-status").textContent = `Token saved: ${st.cloud.hasApiToken ? "yes" : "no"} · Sync key saved: ${st.cloud.hasSyncKey ? "yes" : "no"}${st.cloud.lastPush ? " · last push " + st.cloud.lastPush : ""}${st.cloud.lastPull ? " · last pull " + st.cloud.lastPull : ""}`;
+}
+
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  const ds = t.dataset || {};
+  try {
+    if (ds.win) { await postJson("/api/matches", { cardId: +ds.win, result: "win", source: "arcade" }); await load(); }
+    else if (ds.loss) { await postJson("/api/matches", { cardId: +ds.loss, result: "loss", source: "arcade" }); await load(); }
+    else if (ds.delCard) { if (confirm("Delete this card and its match log?")) { await api("/api/cards/" + ds.delCard, { method: "DELETE" }); await load(); } }
+    else if (ds.export) { window.open("/api/cards/" + ds.export + "/export", "_blank"); }
+    else if (ds.delMatch) { await api("/api/matches/" + ds.delMatch, { method: "DELETE" }); await load(); }
+    else if (ds.delRagame) { await api("/api/ra/games/" + ds.delRagame, { method: "DELETE" }); await load(); }
+    else if (ds.delRetro) { await api("/api/retroarch/" + ds.delRetro, { method: "DELETE" }); await load(); }
+    else if (ds.delRecomp) { await api("/api/recomps/" + ds.delRecomp, { method: "DELETE" }); await load(); }
+    else if (ds.delVfnet) { await api("/api/vfnet/cards/" + ds.delVfnet, { method: "DELETE" }); await load(); }
+    else if (ds.delVfmania) { if (confirm("Disconnect this VFMania profile?")) { await api("/api/vfmania/" + ds.delVfmania, { method: "DELETE" }); await load(); } }
+    else if (ds.vfnetSync) { t.disabled = true; t.textContent = "Syncing…"; try { const r = await postJson("/api/vfnet/cards/" + ds.vfnetSync + "/sync", {}); msg("#vfnet-msg", "Synced " + (r.profile.ringName || r.profile.cardId) + " from VF.Net.", true); } catch (err2) { msg("#vfnet-msg", err2.message, false); } await load(); }
+    else if (ds.vfnetCreate) { await postJson("/api/vfnet/cards/" + ds.vfnetCreate + "/create-card", {}); msg("#vfnet-msg", "Personal card created.", true); await load(); }
+    else if (ds.vfmaniaRefresh) { const r = await postJson("/api/vfmania/" + ds.vfmaniaRefresh + "/refresh", {}); msg("#vfmania-msg", "Re-imported " + r.profile.username + ".", true); await load(); }
+    else if (ds.vfmaniaCreate) { await postJson("/api/vfmania/" + ds.vfmaniaCreate + "/create-card", {}); msg("#vfmania-msg", "Personal card created.", true); await load(); }
+    else if (t.id === "ra-sync") {
+      msg("#ra-msg", "Syncing with RetroAchievements…");
+      try { await postJson("/api/ra/sync", {}); msg("#ra-msg", "Synced.", true); } catch (err2) { msg("#ra-msg", err2.message, false); }
+      await load();
+    }
+    else if (t.id === "cloud-push") {
+      msg("#cloud-msg", "Pushing…");
+      try { await postJson("/api/cloud/push", {}); msg("#cloud-msg", "Pushed to cloud.", true); } catch (err2) { msg("#cloud-msg", err2.message, false); }
+      await load();
+    }
+    else if (t.id === "cloud-pull") {
+      if (!t.classList.contains("armed")) { t.classList.add("armed"); t.textContent = "Click again — pull replaces all local cards"; return; }
+      t.classList.remove("armed"); t.textContent = "Pull from cloud";
+      msg("#cloud-msg", "Pulling…");
+      try { await postJson("/api/cloud/pull", { confirm: true }); msg("#cloud-msg", "Pulled from cloud — local cards replaced.", true); } catch (err2) { msg("#cloud-msg", err2.message, false); }
+      await load();
+    }
+    else if (t.id === "cloud-delete") {
+      if (!t.classList.contains("armed")) { t.classList.add("armed"); t.textContent = "Click again — delete the cloud value"; return; }
+      t.classList.remove("armed"); t.textContent = "Delete cloud value";
+      try { await postJson("/api/cloud/delete", { confirm: true }); msg("#cloud-msg", "Cloud value deleted (local cards untouched).", true); } catch (err2) { msg("#cloud-msg", err2.message, false); }
+      await load();
+    }
+    else if (t.id === "worker-copy") {
+      await navigator.clipboard.writeText($("#worker-snippet").textContent);
+      t.textContent = "Copied";
+      setTimeout(() => { t.textContent = "Copy snippet"; }, 1500);
+    }
+    else if (t.dataset.addRagame) {
+      await postJson("/api/ra/games", { raGameId: +t.dataset.addRagame, label: t.dataset.label, system: "" });
+      msg("#ra-discover-msg", "Game added — sync to fetch progress.", true);
+      await load();
+    }
+  } catch (err2) { alert(err2.message); }
+});
+document.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.dataset && t.dataset.retroLink !== undefined) {
+    await postJson("/api/retroarch/" + t.dataset.retroLink + "/link", { cardId: +t.value || 0 });
+    await load();
+  }
+  if (t.id === "cloud-mode") {
+    $("#cloud-direct-fields").hidden = t.value !== "direct";
+    $("#cloud-worker-fields").hidden = t.value !== "worker";
+  }
+});
+document.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const fd = new FormData(f);
+  const get = (k) => String(fd.get(k) ?? "");
+  const fail = (m) => msg(f.id ? "#" + f.id.replace("-form", "-msg") : "#recomp-msg", m, false);
+  try {
+    if (f.id === "card-form") {
+      await postJson("/api/cards", { character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes") });
+      msg("#card-msg", "Card added.", true); f.reset(); await load();
+    } else if (f.id === "match-form") {
+      await postJson("/api/matches", { cardId: +get("cardId"), result: get("result"), source: get("source"), opponent: get("opponent"), note: get("note") });
+      msg("#match-msg", "Match logged.", true); await load();
+    } else if (f.id === "ra-form") {
+      const r = await postJson("/api/ra/settings", { username: get("username"), apiKey: get("apiKey") });
+      msg("#ra-msg", r.hasApiKey ? "RA settings saved (key stored)." : "Username saved — no key on file.", true); await load();
+    } else if (f.id === "ra-game-form") {
+      await postJson("/api/ra/games", { raGameId: +get("raGameId"), label: get("label"), system: get("system") });
+      msg("#ra-msg", "Game added.", true); f.reset(); await load();
+    } else if (f.id === "ra-discover-form") {
+      msg("#ra-discover-msg", "Searching…");
+      const r = await postJson("/api/ra/discover", { consoleId: +get("consoleId") });
+      $("#ra-discover").innerHTML = r.matches.length
+        ? `<table><thead><tr><th>Game</th><th>RA ID</th><th></th></tr></thead><tbody>${r.matches.map((g) => `<tr><td>${esc(g.title)}</td><td>${g.id}</td><td><button class="secondary" data-add-ragame="${g.id}" data-label="${esc(g.title)}">Add</button></td></tr>`).join("")}</tbody></table>`
+        : `<p class="empty">No Virtua Fighter games found on that console (searched ${r.total} games).</p>`;
+      msg("#ra-discover-msg", "Found " + r.matches.length + " Virtua Fighter game(s).", true);
+    } else if (f.id === "retro-form") {
+      const files = fd.getAll("files").filter((x) => x instanceof File && x.size > 0);
+      if (!files.length) { msg("#retro-msg", "Choose at least one file.", false); return; }
+      const up = new FormData();
+      files.forEach((x) => up.append("files", x));
+      const res = await fetch("/api/retroarch/import", { method: "POST", body: up });
+      const r = await res.json();
+      if (!res.ok) throw new Error(r.error || "HTTP " + res.status);
+      msg("#retro-msg", `Imported ${r.imported}, skipped ${r.skipped}.` + (r.notes.length ? " " + r.notes.join(" ") : ""), true);
+      f.reset(); await load();
+    } else if (f.id === "recomp-form") {
+      await postJson("/api/recomps", { name: get("name"), version: get("version"), path: get("path"), notes: get("notes") });
+      msg("#recomp-msg", "Recomp added.", true); f.reset(); await load();
+    } else if (f.dataset && f.dataset.recompUpload) {
+      const file = fd.get("file");
+      const up = new FormData(); up.append("file", file);
+      const res = await fetch("/api/recomps/" + f.dataset.recompUpload + "/upload", { method: "POST", body: up });
+      const r = await res.json();
+      if (!res.ok) throw new Error(r.error || "HTTP " + res.status);
+      msg("#recomp-msg", `Parsed ${r.kind}.`, true); await load();
+    } else if (f.id === "vfnet-form") {
+      await postJson("/api/vfnet/cards", { fileName: get("fileName"), fileSize: +get("fileSize") || 0, gameVersion: +get("gameVersion"), playerId: get("playerId") });
+      msg("#vfnet-msg", "Card registered (name + size only).", true); f.reset(); await load();
+    } else if (f.id === "vfnet-code-form") {
+      const r = await api("/api/vfnet/access-code?cardId=" + encodeURIComponent(get("cardId")));
+      msg("#vfnet-code-msg", `Access code for card ID ${r.cardId}: ${r.accessCode}`, true);
+    } else if (f.id === "vfmania-form") {
+      const r = await postJson("/api/vfmania/import", { input: get("input") });
+      msg("#vfmania-msg", `Imported ${r.profile.username} (main ${r.profile.mainCharacter || "?"}, ${r.profile.rank || "unranked"}).`, true);
+      f.reset(); await load();
+    } else if (f.id === "cloud-form") {
+      await postJson("/api/cloud/settings", { mode: get("mode"), accountId: get("accountId"), namespaceId: get("namespaceId"), apiToken: get("apiToken"), workerUrl: get("workerUrl"), syncKey: get("syncKey") });
+      msg("#cloud-msg", "Cloud settings saved. Tokens are stored locally only.", true); await load();
+    }
+  } catch (err2) { fail(err2.message); }
+});
+fetch("/api/cloud/worker-snippet").then((r) => r.text()).then((t) => { $("#worker-snippet").textContent = t; });
+load().catch((e) => { document.querySelector("main").insertAdjacentHTML("afterbegin", `<p class="msg err">Failed to load: ${esc(e.message)}</p>`); });
+</script>
+</body>
+</html>
