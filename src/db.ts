@@ -110,6 +110,14 @@ export function openDb(path: string): Database {
       "INSERT INTO ra_games (ra_game_id, label, system) VALUES (?, ?, ?)",
     );
     for (const g of DEFAULT_RA_GAMES) insert.run(g.id, g.label, g.system);
+  } else {
+    // Backfill: defaults added in a later version land in installs that
+    // already seeded (e.g. VF2 Saturn 14565). INSERT OR IGNORE keeps the
+    // user's own edits and never duplicates an existing row.
+    const backfill = db.query(
+      "INSERT OR IGNORE INTO ra_games (ra_game_id, label, system) VALUES (?, ?, ?)",
+    );
+    for (const g of DEFAULT_RA_GAMES) backfill.run(g.id, g.label, g.system);
   }
   return db;
 }

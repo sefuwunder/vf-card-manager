@@ -6,9 +6,9 @@
 // Verified game IDs (retroachievements.org, 2026-12-05):
 //   VF 32X           14304   | VF2 Genesis         92
 //   VF3tb Dreamcast   4539   | VF Remix (Saturn) 22577
-//   VF Kids (Saturn) 10723   | VF2 (Saturn) — ID NOT FOUND yet; the UI lets
-//   the user add it, or discover it via API_GetGameList.php (console 39)
-//   once their key is saved. Never invent an ID.
+//   VF Kids (Saturn) 10723   | VF2 (Saturn)      14565
+// VF2 Saturn's ID (14565) was confirmed 2026-12-05 from the RA game page
+// title and the RANews wiki embed. Never invent an ID.
 
 export const RA_API_BASE = "https://retroachievements.org/API";
 
@@ -25,6 +25,7 @@ export const DEFAULT_RA_GAMES: RaGame[] = [
   { id: 4539, label: "Virtua Fighter 3tb (Dreamcast)", system: "Dreamcast" },
   { id: 22577, label: "Virtua Fighter Remix (Saturn)", system: "Saturn" },
   { id: 10723, label: "Virtua Fighter Kids (Saturn)", system: "Saturn" },
+  { id: 14565, label: "Virtua Fighter 2 (Saturn)", system: "Saturn" },
 ];
 
 /** RA console ids used by the "discover games" helper (API_GetGameList.php). */
@@ -174,7 +175,7 @@ export async function raGetGameProgress(
   };
 }
 
-/** API_GetGameList.php — discover games on a console (finds the VF2 Saturn id). */
+/** API_GetGameList.php — discover games on a console (find an ID not in the defaults). */
 export async function raDiscoverGames(
   username: string,
   apiKey: string,

@@ -54,13 +54,14 @@ Default games (verified IDs):
 | Virtua Fighter 3tb (Dreamcast) | 4539 |
 | Virtua Fighter Remix (Saturn) | 22577 |
 | Virtua Fighter Kids (Saturn) | 10723 |
+| Virtua Fighter 2 (Saturn) | 14565 |
 
-**VF2 (Saturn) has no confirmed game ID yet.** Its set exists (77
-achievements) but the ID was not found in any public index. The app ships a
-"Find a missing game ID" tool: with your key saved, it calls
-`API_GetGameList.php` for a console and lists Virtua Fighter matches — use it
-to find the Saturn ID, then add the game in the UI. Games are fully
-configurable (add/remove by ID).
+All six default IDs are verified against retroachievements.org (VF2 Saturn's
+14565 confirmed 2026-12-05). The app ships a "Find a missing game ID" tool:
+with your key saved, it calls `API_GetGameList.php` for a console and lists
+Virtua Fighter matches — use it for any game not in the default list. Games
+are fully configurable (add/remove by ID). Existing installs pick up new
+defaults automatically on next start (seed backfill by game ID).
 
 ### RetroArch import
 
