@@ -4,7 +4,14 @@
 // Cloudflare KV cloud save, JSON export. Single-page UI, no fake data.
 // Run: bun server.ts  (port 3047, 127.0.0.1)
 
-import { openDb } from "./src/db";
+import { openDb, nextTrackingNumber, parseTrackingNumber, bumpSequencePast, backfillTrackingNumbers } from "./src/db";
+import {
+  validateImageUpload,
+  validateCloudImage,
+  mimeToExt,
+  extToMime,
+  type CloudImage,
+} from "./src/images";
 import { computeStats, isValidRank, KYU_DAN_LADDER, TITLE_TREES } from "./src/ranks";
 import { makeCode } from "./src/vanilla";
 import { parseVfmaniaProfile, vfmaniaProfileUrl } from "./src/vfmania";
@@ -34,10 +41,14 @@ import {
   WORKER_SNIPPET,
   CLOUD_KEY,
   type CloudTransport,
+  type CloudImageEntry,
 } from "./src/cloudflare";
+import { mkdir, unlink } from "node:fs/promises";
 
 const PORT = 3047;
 const DB_PATH = `${import.meta.dir}/vf-card-manager.db`;
+const IMAGE_DIR = `${import.meta.dir}/data/card-images`;
+await mkdir(IMAGE_DIR, { recursive: true });
 const db = openDb(DB_PATH);
 
 const MATCH_SOURCES = [
@@ -110,6 +121,8 @@ function getState() {
   }
   const cardsWithStats = cards.map((c) => ({
     ...c,
+    avatarUrl: c.avatar_file ? `/api/card-images/${c.avatar_file}` : null,
+    artUrl: c.art_file ? `/api/card-images/${c.art_file}` : null,
     stats: computeStats(byCard.get(Number(c.id)) ?? []),
   }));
 
@@ -189,14 +202,77 @@ function cloudTransport(): CloudTransport {
   };
 }
 
-function collectPayload() {
+function collectPayload(images: CloudImageEntry[] = []) {
   return buildCloudPayload({
     cards: db.query("SELECT * FROM cards").all(),
     matches: db.query("SELECT * FROM matches").all(),
     vfnetCards: db.query("SELECT * FROM vfnet_cards").all(),
     vfmaniaLinks: db.query("SELECT * FROM vfmania_links").all(),
     playtime: db.query("SELECT * FROM retroarch_records").all(),
+    images,
   });
+}
+
+/** Card image files live under data/card-images/ (gitignored). */
+function imageFileName(cardId: number, kind: "avatar" | "art", ext: string): string {
+  return `card-${cardId}-${kind}.${ext}`;
+}
+
+async function removeImageFile(file: unknown): Promise<void> {
+  if (typeof file !== "string" || !file) return;
+  if (!/^card-\d+-(avatar|art)\.(jpg|png|gif|webp)$/.test(file)) return;
+  try {
+    await unlink(`${IMAGE_DIR}/${file}`);
+  } catch {
+    // already gone — fine
+  }
+}
+
+/**
+ * Validate the images block a push request carries (prepared in the
+ * browser: stills downscaled to JPEG, animated images in original form).
+ * Total base64 across all images is capped to stay well inside KV's
+ * 25 MiB value limit.
+ */
+function validatePushImages(raw: unknown): CloudImageEntry[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw new Error('Push "images" must be a list.');
+  const out: CloudImageEntry[] = [];
+  let totalB64 = 0;
+  for (const entry of raw as Array<Record<string, unknown>>) {
+    if (!entry || typeof entry !== "object") throw new Error("Push image entry is not an object.");
+    if (!Number.isFinite(Number(entry.cardId)) || typeof entry.trackingNumber !== "string") {
+      throw new Error("Push image entry is missing its card id or tracking number.");
+    }
+    const clean = (v: unknown): CloudImage | null => {
+      if (v === null || v === undefined) return null;
+      const { mime, animated } = validateCloudImage(v);
+      const data = String((v as Record<string, unknown>).data);
+      totalB64 += data.length;
+      return { mime, data, animated };
+    };
+    out.push({
+      cardId: Number(entry.cardId),
+      trackingNumber: String(entry.trackingNumber),
+      avatar: clean(entry.avatar),
+      art: clean(entry.art),
+    });
+  }
+  if (totalB64 > 20 * 1024 * 1024) {
+    throw new Error("Cloud images total over 20 MiB of base64 — remove some card art and push again.");
+  }
+  return out;
+}
+
+/** Decode one validated cloud image entry into bytes ready to store as a file. */
+function decodeCloudImageEntry(entry: CloudImageEntry, kind: "avatar" | "art"): {
+  bytes: Uint8Array;
+  ext: string;
+} | null {
+  const img = entry[kind];
+  if (!img) return null;
+  const { bytes, mime } = validateCloudImage(img);
+  return { bytes, ext: mimeToExt(mime) };
 }
 
 // ---------------------------------------------------------------- routes
@@ -223,11 +299,13 @@ async function handle(req: Request): Promise<Response> {
     if (!isValidRank(rank)) return err(`Unknown rank: ${rank}`);
     const title = str(b.title);
     if (title && !ALL_TITLES.includes(title)) return err(`Unknown title: ${title}`);
+    const trackingNumber = nextTrackingNumber(db);
     const id = db
       .query(
-        "INSERT INTO cards (character, ring_name, rank, title, accent, notes, playtime_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO cards (tracking_number, character, ring_name, rank, title, accent, notes, playtime_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
+        trackingNumber,
         character,
         str(b.ringName).trim(),
         rank,
@@ -236,7 +314,7 @@ async function handle(req: Request): Promise<Response> {
         str(b.notes),
         num(b.playtimeSeconds),
       ).lastInsertRowid;
-    return json({ ok: true, id });
+    return json({ ok: true, id, trackingNumber });
   }
   const cardMatch = path.match(/^\/api\/cards\/(\d+)$/);
   if (cardMatch && method === "PATCH") {
@@ -248,6 +326,8 @@ async function handle(req: Request): Promise<Response> {
     if (!isValidRank(String(rank))) return err(`Unknown rank: ${rank}`);
     const title = b.title === undefined ? cur.title : str(b.title);
     if (title && !ALL_TITLES.includes(title)) return err(`Unknown title: ${title}`);
+    // tracking_number is assigned at creation and PATCH never touches it —
+    // any value sent in the body is ignored.
     db.query(
       "UPDATE cards SET character = ?, ring_name = ?, rank = ?, title = ?, accent = ?, notes = ?, playtime_seconds = ?, updated_at = datetime('now') WHERE id = ?",
     ).run(
@@ -264,9 +344,78 @@ async function handle(req: Request): Promise<Response> {
   }
   if (cardMatch && method === "DELETE") {
     const id = Number(cardMatch[1]);
+    const card = db.query("SELECT avatar_file, art_file FROM cards WHERE id = ?").get(id) as
+      | { avatar_file: string; art_file: string }
+      | undefined;
     db.query("DELETE FROM matches WHERE card_id = ?").run(id);
     db.query("DELETE FROM cards WHERE id = ?").run(id);
+    if (card) {
+      await removeImageFile(card.avatar_file);
+      await removeImageFile(card.art_file);
+    }
     return json({ ok: true });
+  }
+
+  // ---- card images (avatar + background card art)
+  const imgMatch = path.match(/^\/api\/cards\/(\d+)\/(avatar|art)$/);
+  if (imgMatch && method === "GET") {
+    const id = Number(imgMatch[1]);
+    const kind = imgMatch[2] as "avatar" | "art";
+    const card = db.query("SELECT avatar_file, art_file FROM cards WHERE id = ?").get(id) as
+      | { avatar_file: string; art_file: string }
+      | undefined;
+    const file = kind === "avatar" ? card?.avatar_file : card?.art_file;
+    if (!file) return err("No image saved for this card.", 404);
+    const f = Bun.file(`${IMAGE_DIR}/${file}`);
+    if (!(await f.exists())) return err("Image file is missing on disk.", 404);
+    return new Response(f, {
+      headers: { "content-type": extToMime(file.split(".").pop() ?? "") },
+    });
+  }
+  if (imgMatch && method === "POST") {
+    const id = Number(imgMatch[1]);
+    const kind = imgMatch[2] as "avatar" | "art";
+    const card = db.query("SELECT avatar_file, art_file FROM cards WHERE id = ?").get(id) as
+      | { avatar_file: string; art_file: string }
+      | undefined;
+    if (!card) return err("Card not found.", 404);
+    const form = await req.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) return err("Choose an image file.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let ext: string;
+    try {
+      ext = validateImageUpload(bytes);
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e));
+    }
+    const fileName = imageFileName(id, kind, ext);
+    const oldFile = kind === "avatar" ? card.avatar_file : card.art_file;
+    if (oldFile && oldFile !== fileName) await removeImageFile(oldFile);
+    await Bun.write(`${IMAGE_DIR}/${fileName}`, bytes);
+    db.query(`UPDATE cards SET ${kind}_file = ? WHERE id = ?`).run(fileName, id);
+    return json({ ok: true, file: fileName, url: `/api/cards/${id}/${kind}` });
+  }
+  if (imgMatch && method === "DELETE") {
+    const id = Number(imgMatch[1]);
+    const kind = imgMatch[2] as "avatar" | "art";
+    const card = db.query("SELECT avatar_file, art_file FROM cards WHERE id = ?").get(id) as
+      | { avatar_file: string; art_file: string }
+      | undefined;
+    if (!card) return err("Card not found.", 404);
+    const oldFile = kind === "avatar" ? card.avatar_file : card.art_file;
+    await removeImageFile(oldFile);
+    db.query(`UPDATE cards SET ${kind}_file = '' WHERE id = ?`).run(id);
+    return json({ ok: true });
+  }
+  // Direct file serve (used by the UI via the avatarUrl/artUrl in /api/state).
+  const imgFileMatch = path.match(/^\/api\/card-images\/(card-\d+-(?:avatar|art)\.(?:jpg|png|gif|webp))$/);
+  if (imgFileMatch && method === "GET") {
+    const f = Bun.file(`${IMAGE_DIR}/${imgFileMatch[1]}`);
+    if (!(await f.exists())) return err("Image not found.", 404);
+    return new Response(f, {
+      headers: { "content-type": extToMime(imgFileMatch[1].split(".").pop() ?? "") },
+    });
   }
 
   // ---- JSON export (VF.NET-compatible field set)
@@ -283,6 +432,7 @@ async function handle(req: Request): Promise<Response> {
     const stats = computeStats(ms.map((m) => ({ result: m.result as "win" | "loss" })));
     const doc = {
       name: card.ring_name || card.character,
+      trackingNumber: card.tracking_number ?? null,
       favoriteCharacters: [card.character],
       onlineRank: card.rank,
       worldStageRank: card.title || card.rank,
@@ -591,8 +741,8 @@ async function handle(req: Request): Promise<Response> {
       .filter(Boolean)
       .join("\n");
     const newId = db
-      .query("INSERT INTO cards (character, ring_name, rank, title, accent, notes) VALUES (?, ?, '10th Kyu', '', '#c0392b', ?)")
-      .run(character, ringName, notes).lastInsertRowid;
+      .query("INSERT INTO cards (tracking_number, character, ring_name, rank, title, accent, notes) VALUES (?, ?, ?, '10th Kyu', '', '#c0392b', ?)")
+      .run(nextTrackingNumber(db), character, ringName, notes).lastInsertRowid;
     return json({ ok: true, id: newId });
   }
 
@@ -684,8 +834,8 @@ async function handle(req: Request): Promise<Response> {
       .filter(Boolean)
       .join("\n");
     const newId = db
-      .query("INSERT INTO cards (character, ring_name, rank, title, accent, notes) VALUES (?, ?, ?, '', '#c0392b', ?)")
-      .run(character, String(p.inGameId ?? p.username), isValidRank(rank) ? rank : "10th Kyu", notes).lastInsertRowid;
+      .query("INSERT INTO cards (tracking_number, character, ring_name, rank, title, accent, notes) VALUES (?, ?, ?, ?, ?, '', '#c0392b', ?)")
+      .run(nextTrackingNumber(db), character, String(p.inGameId ?? p.username), isValidRank(rank) ? rank : "10th Kyu", notes).lastInsertRowid;
     return json({ ok: true, id: newId });
   }
 
@@ -706,10 +856,21 @@ async function handle(req: Request): Promise<Response> {
     return new Response(WORKER_SNIPPET, { headers: { "content-type": "text/plain" } });
   }
   if (path === "/api/cloud/push" && method === "POST") {
+    let images: CloudImageEntry[] = [];
     try {
-      await cloudPush(cloudTransport(), collectPayload());
+      const b = await readJson(req);
+      images = validatePushImages(b.images);
+    } catch (e) {
+      return err(e instanceof Error ? e.message : String(e));
+    }
+    const imageCount = images.reduce(
+      (n, e) => n + (e.avatar ? 1 : 0) + (e.art ? 1 : 0),
+      0,
+    );
+    try {
+      await cloudPush(cloudTransport(), collectPayload(images));
       db.query("INSERT INTO cloud_state (id, last_push) VALUES (1, datetime('now')) ON CONFLICT(id) DO UPDATE SET last_push = datetime('now')").run();
-      return json({ ok: true });
+      return json({ ok: true, images: imageCount });
     } catch (e) {
       if (e instanceof CloudError) return err(e.message, 502);
       return err(e instanceof Error ? e.message : String(e), 502);
@@ -722,6 +883,28 @@ async function handle(req: Request): Promise<Response> {
     }
     try {
       const payload = await cloudPull(cloudTransport());
+      // Decode + validate every image BEFORE touching local data, so a bad
+      // entry aborts the pull instead of leaving a half-restored library.
+      const decodedImages: Array<{
+        trackingNumber: string;
+        avatar: { bytes: Uint8Array; ext: string } | null;
+        art: { bytes: Uint8Array; ext: string } | null;
+      }> = [];
+      for (const entry of payload.images ?? []) {
+        decodedImages.push({
+          trackingNumber: entry.trackingNumber,
+          avatar: decodeCloudImageEntry(entry, "avatar"),
+          art: decodeCloudImageEntry(entry, "art"),
+        });
+      }
+      const oldFiles = db
+        .query("SELECT avatar_file, art_file FROM cards")
+        .all() as Array<{ avatar_file: string; art_file: string }>;
+      let maxPulled = 0;
+      for (const c of payload.cards as Array<Record<string, unknown>>) {
+        const n = parseTrackingNumber(String(c.tracking_number ?? ""));
+        if (n !== null && n > maxPulled) maxPulled = n;
+      }
       db.exec("BEGIN");
       try {
         db.query("DELETE FROM matches").run();
@@ -730,10 +913,10 @@ async function handle(req: Request): Promise<Response> {
         db.query("DELETE FROM vfmania_links").run();
         db.query("DELETE FROM retroarch_records").run();
         const cardIns = db.query(
-          "INSERT INTO cards (id, character, ring_name, rank, title, accent, notes, playtime_seconds, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO cards (id, tracking_number, character, ring_name, rank, title, accent, notes, playtime_seconds, avatar_file, art_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, ?)",
         );
         for (const c of payload.cards as Array<Record<string, unknown>>) {
-          cardIns.run(c.id, c.character, c.ring_name ?? "", c.rank ?? "10th Kyu", c.title ?? "", c.accent ?? "#c0392b", c.notes ?? "", c.playtime_seconds ?? 0, c.created_at ?? new Date().toISOString(), c.updated_at ?? new Date().toISOString());
+          cardIns.run(c.id, c.tracking_number ?? null, c.character, c.ring_name ?? "", c.rank ?? "10th Kyu", c.title ?? "", c.accent ?? "#c0392b", c.notes ?? "", c.playtime_seconds ?? 0, c.created_at ?? new Date().toISOString(), c.updated_at ?? new Date().toISOString());
         }
         const matchIns = db.query(
           "INSERT INTO matches (id, card_id, result, source, opponent, note, played_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -765,7 +948,31 @@ async function handle(req: Request): Promise<Response> {
         db.exec("ROLLBACK");
         throw e;
       }
-      return json({ ok: true });
+      // Cards from a save that predates serials get one now, in id order.
+      backfillTrackingNumbers(db);
+      // Restore the pulled images as files, then move the serial counter
+      // past the highest pulled number so it is never re-issued.
+      let restored = 0;
+      for (const d of decodedImages) {
+        const card = db.query("SELECT id FROM cards WHERE tracking_number = ?").get(d.trackingNumber) as
+          | { id: number }
+          | undefined;
+        if (!card) continue;
+        for (const kind of ["avatar", "art"] as const) {
+          const img = d[kind];
+          if (!img) continue;
+          const fileName = imageFileName(card.id, kind, img.ext);
+          await Bun.write(`${IMAGE_DIR}/${fileName}`, img.bytes);
+          db.query(`UPDATE cards SET ${kind}_file = ? WHERE id = ?`).run(fileName, card.id);
+          restored++;
+        }
+      }
+      if (maxPulled > 0) bumpSequencePast(db, maxPulled);
+      for (const f of oldFiles) {
+        await removeImageFile(f.avatar_file);
+        await removeImageFile(f.art_file);
+      }
+      return json({ ok: true, images: restored });
     } catch (e) {
       if (e instanceof CloudError) return err(e.message, 502);
       return err(e instanceof Error ? e.message : String(e), 502);

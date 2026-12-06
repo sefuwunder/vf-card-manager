@@ -5,6 +5,58 @@
 import { Database } from "bun:sqlite";
 import { DEFAULT_RA_GAMES } from "./ra";
 
+/** "VF-0001" style serials, assigned in card-creation order. */
+export function formatTrackingNumber(n: number): string {
+  return `VF-${String(n).padStart(4, "0")}`;
+}
+
+/** Parse "VF-0001" back to 1; null for anything else. */
+export function parseTrackingNumber(t: string): number | null {
+  const m = /^VF-(\d+)$/.exec(t.trim());
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Take the next serial from the dedicated counter. The counter only ever
+ * moves forward — deleting a card never gives its number back.
+ */
+export function nextTrackingNumber(db: Database): string {
+  db.query("INSERT INTO card_sequence (id, next) VALUES (1, 1) ON CONFLICT(id) DO NOTHING").run();
+  const row = db.query("SELECT next FROM card_sequence WHERE id = 1").get() as { next: number };
+  const n = row.next;
+  db.query("UPDATE card_sequence SET next = ? WHERE id = 1").run(n + 1);
+  return formatTrackingNumber(n);
+}
+
+/** Give every card without a serial one, in creation (id) order. */
+export function backfillTrackingNumbers(db: Database): number {
+  const missing = db
+    .query("SELECT id FROM cards WHERE tracking_number IS NULL OR tracking_number = '' ORDER BY id")
+    .all() as Array<{ id: number }>;
+  for (const c of missing) {
+    db.query("UPDATE cards SET tracking_number = ? WHERE id = ?").run(nextTrackingNumber(db), c.id);
+  }
+  return missing.length;
+}
+
+/** Move the counter past n (used after a cloud pull so pulled serials are never re-issued). */
+export function bumpSequencePast(db: Database, n: number): void {
+  db.query("INSERT INTO card_sequence (id, next) VALUES (1, 1) ON CONFLICT(id) DO NOTHING").run();
+  db.query("UPDATE card_sequence SET next = MAX(next, ?) WHERE id = 1").run(n + 1);
+}
+
+function ensureCardColumns(db: Database): void {
+  const cols = new Set(
+    (db.query("PRAGMA table_info(cards)").all() as Array<{ name: string }>).map((c) => c.name),
+  );
+  const add = (name: string, ddl: string) => {
+    if (!cols.has(name)) db.exec(`ALTER TABLE cards ADD COLUMN ${ddl}`);
+  };
+  add("tracking_number", "tracking_number TEXT");
+  add("avatar_file", "avatar_file TEXT NOT NULL DEFAULT ''");
+  add("art_file", "art_file TEXT NOT NULL DEFAULT ''");
+}
+
 export function openDb(path: string): Database {
   const db = new Database(path);
   db.exec("PRAGMA journal_mode = WAL;");
@@ -18,8 +70,15 @@ export function openDb(path: string): Database {
       accent TEXT NOT NULL DEFAULT '#c0392b',
       notes TEXT NOT NULL DEFAULT '',
       playtime_seconds INTEGER NOT NULL DEFAULT 0,
+      tracking_number TEXT,
+      avatar_file TEXT NOT NULL DEFAULT '',
+      art_file TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS card_sequence (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      next INTEGER NOT NULL DEFAULT 1
     );
     CREATE TABLE IF NOT EXISTS matches (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -103,6 +162,8 @@ export function openDb(path: string): Database {
     );
   `);
   db.exec("PRAGMA foreign_keys = ON;");
+  ensureCardColumns(db);
+  backfillTrackingNumbers(db);
   // Seed the default RA game list once.
   const count = db.query("SELECT COUNT(*) AS n FROM ra_games").get() as { n: number };
   if (count.n === 0) {

@@ -11,8 +11,18 @@
 // value, 1 write/sec per key. Limits reset 00:00 UTC.
 // Credentials live server-side in SQLite only; never returned by GET.
 
+import { validateCloudImage, type CloudImage } from "./images";
+
 export const CLOUD_KEY = "vf-card-manager-save-v1";
 export const CLOUD_PAYLOAD_VERSION = 1;
+
+/** Scaled-down card pictures embedded in a cloud save, keyed by card. */
+export interface CloudImageEntry {
+  cardId: number;
+  trackingNumber: string;
+  avatar: CloudImage | null;
+  art: CloudImage | null;
+}
 
 export interface CloudPayload {
   version: number;
@@ -23,6 +33,8 @@ export interface CloudPayload {
   vfnetCards: unknown[];
   vfmaniaLinks: unknown[];
   playtime: unknown[];
+  /** Optional: scaled-down card images. Old saves have none — they still restore. */
+  images?: CloudImageEntry[];
 }
 
 export function buildCloudPayload(parts: {
@@ -31,6 +43,7 @@ export function buildCloudPayload(parts: {
   vfnetCards: unknown[];
   vfmaniaLinks: unknown[];
   playtime: unknown[];
+  images?: CloudImageEntry[];
 }): CloudPayload {
   return {
     version: CLOUD_PAYLOAD_VERSION,
@@ -41,7 +54,35 @@ export function buildCloudPayload(parts: {
     vfnetCards: parts.vfnetCards,
     vfmaniaLinks: parts.vfmaniaLinks,
     playtime: parts.playtime,
+    images: parts.images ?? [],
   };
+}
+
+/** Validate the optional images block of a pulled payload. */
+function parseCloudImages(raw: unknown): CloudImageEntry[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error('Cloud value has an "images" block that is not a list.');
+  const out: CloudImageEntry[] = [];
+  for (const entry of raw as Array<Record<string, unknown>>) {
+    if (!entry || typeof entry !== "object") throw new Error("Cloud image entry is not an object.");
+    if (!Number.isFinite(Number(entry.cardId)) || typeof entry.trackingNumber !== "string") {
+      throw new Error("Cloud image entry is missing its card id or tracking number.");
+    }
+    const clean = (v: unknown): CloudImage | null => {
+      if (v === null || v === undefined) return null;
+      // validateCloudImage decodes the base64 and re-verifies animation
+      // from the bytes, enforcing the still/animated size caps.
+      const { mime, animated } = validateCloudImage(v);
+      return { mime, data: String((v as Record<string, unknown>).data), animated };
+    };
+    out.push({
+      cardId: Number(entry.cardId),
+      trackingNumber: String(entry.trackingNumber),
+      avatar: clean(entry.avatar),
+      art: clean(entry.art),
+    });
+  }
+  return out;
 }
 
 /** Validate a pulled payload before it replaces local data. */
@@ -59,7 +100,8 @@ export function parseCloudPayload(text: string): CloudPayload {
   for (const k of ["cards", "matches", "vfnetCards", "vfmaniaLinks", "playtime"]) {
     if (!Array.isArray(p[k])) throw new Error(`Cloud value is missing "${k}".`);
   }
-  return p as unknown as CloudPayload;
+  const images = parseCloudImages(p.images);
+  return { ...(p as unknown as CloudPayload), images };
 }
 
 export function directKvUrl(accountId: string, namespaceId: string): string {

@@ -53,6 +53,40 @@
   .profile { font-size: 13px; }
   footer { color: var(--muted); font-size: 12px; padding: 0 20px 30px; max-width: 980px; margin: 0 auto; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .track { font-size: 11px; letter-spacing: .08em; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; background: #eee; flex: none; }
+  .monogram { width: 52px; height: 52px; border-radius: 50%; background: #eee; color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; flex: none; }
+  .cardhead { display: flex; gap: 10px; align-items: center; }
+  .cardart { background-size: cover; background-position: center; }
+  .imgrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .imgrow input[type="file"] { max-width: 190px; padding: 3px; font-size: 12px; }
+  .imgrow button { padding: 3px 8px; font-size: 12px; }
+  .imgrow img.thumb { width: 34px; height: 34px; object-fit: cover; border-radius: 4px; }
+  .viewtoggle { display: flex; gap: 6px; margin-bottom: 10px; }
+  .viewtoggle button.active { background: var(--ink); color: #fff; }
+  .bbwrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .bbcard { width: 300px; height: 420px; margin: 0 auto; perspective: 1200px; cursor: default; }
+  .bbcard .inner { position: relative; width: 100%; height: 100%; transition: transform .5s; transform-style: preserve-3d; }
+  .bbcard.flipped .inner { transform: rotateY(180deg); }
+  .bbface { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 12px; overflow: hidden; border: 1px solid #d8d8de; background: #fff; display: flex; flex-direction: column; }
+  .bbface.back { transform: rotateY(180deg); background: #f6f2e9; }
+  .bbart { flex: 1; background-size: cover; background-position: center; background-color: #e8e8ec; position: relative; }
+  .bbart .bbavatar { position: absolute; left: 12px; bottom: 12px; width: 64px; height: 64px; border-radius: 50%; border: 3px solid #fff; object-fit: cover; background: #eee; }
+  .bbart .bbavatar.mono { display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700; color: var(--muted); }
+  .bbplate { background: var(--ink); color: #fff; padding: 10px 14px; }
+  .bbplate .bbname { font-size: 19px; font-weight: 700; letter-spacing: .02em; }
+  .bbplate .bbchar { font-size: 13px; color: #ccc; }
+  .bbstrip { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; font-size: 13px; border-top: 1px solid var(--line); background: #fff; font-variant-numeric: tabular-nums; }
+  .bbstrip .bbrank { font-weight: 700; }
+  .bbback { padding: 16px; font-size: 13px; }
+  .bbback h4 { margin: 0 0 2px; font-size: 15px; }
+  .bbback .bbtrack { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .bbback table { margin: 6px 0 10px; }
+  .bbback .bbnotes { white-space: pre-wrap; color: #444; margin: 8px 0; }
+  .bbback .bbfoot { margin-top: auto; text-align: center; }
+  .bbback .bbfoot svg { display: block; margin: 0 auto; }
+  .bbback .bbfoot .bbnum { font-size: 12px; letter-spacing: .14em; margin-top: 2px; }
+  .bbflip { margin: 8px auto 0; display: block; }
 </style>
 </head>
 <body>
@@ -63,8 +97,13 @@
 <main>
   <section id="cards-section">
     <h2>Personal VF Access Cards</h2>
-    <p class="sub">One card per character. Rank follows the Kyu/Dan ladder; after Master, pick a title from the tree your win rate puts you in.</p>
+    <p class="sub">One card per character. Rank follows the Kyu/Dan ladder; after Master, pick a title from the tree your win rate puts you in. Each card has a serial number (VF-0001, VF-0002, …) assigned when it is created.</p>
+    <div class="viewtoggle">
+      <button type="button" id="view-access" class="secondary active">Access card</button>
+      <button type="button" id="view-baseball" class="secondary">Baseball card</button>
+    </div>
     <div class="cards" id="cards"></div>
+    <div class="bbwrap" id="bbcards" hidden></div>
     <p class="empty" id="cards-empty" hidden>No cards yet — add your first one below.</p>
     <form id="card-form">
       <label>Character <input name="character" required placeholder="Akira Yuki"></label>
@@ -73,9 +112,11 @@
       <label>Title <select name="title" id="title-select"></select></label>
       <label>Accent <input type="color" name="accent" value="#c0392b"></label>
       <label>Notes <input name="notes" placeholder="main, style, goals…"></label>
-      <button type="submit">Add card</button>
+      <button type="submit" id="card-submit">Add card</button>
+      <button type="button" id="card-cancel" class="secondary" hidden>Cancel edit</button>
     </form>
     <p class="msg" id="card-msg"></p>
+    <p class="sub" id="card-edit-info" hidden></p>
   </section>
 
   <section>
@@ -192,7 +233,7 @@
 
   <section>
     <h2>Cloud Save (Cloudflare Workers KV)</h2>
-    <p class="sub">One key (<code id="cloud-key"></code>) holding all cards + match log as JSON. Free tier: 100k reads/day, 1k writes/day, 1GB storage, 25 MiB max value, 1 write/sec per key. Credentials are stored locally only and never shown again.</p>
+    <p class="sub">One key (<code id="cloud-key"></code>) holding all cards + match log as JSON. Free tier: 100k reads/day, 1k writes/day, 1GB storage, 25 MiB max value, 1 write/sec per key. Credentials are stored locally only and never shown again. A push also carries scaled-down copies of your card pictures — avatar up to 256px, card art up to 640px — so a pull on another device restores the artwork. Animated GIFs (and animated WebP) stay animated through the save; stills travel as small JPEGs. Full-resolution originals stay on the device that uploaded them, and older cloud saves without pictures still restore fine.</p>
     <form id="cloud-form">
       <label>Mode <select name="mode" id="cloud-mode"><option value="direct">Direct KV REST API</option><option value="worker">My Worker</option></select></label>
       <span id="cloud-direct-fields" class="row">
@@ -222,7 +263,7 @@
   </section>
 </main>
 <footer>
-  Honest limits: RetroAchievements sync needs your own RA key. VF.Net sync needs a card registered on vfnet.flyca.st (upload the .card there once) — this app never parses .card contents. VFMania has no W/L record. Cloud push/pull is untested against a live Cloudflare account in the lab; the first real sync is yours to verify. VF2 (Saturn) has no confirmed RetroAchievements game ID yet — use the in-app discover tool once your key is saved.
+  Honest limits: RetroAchievements sync needs your own RA key. VF.Net sync needs a card registered on vfnet.flyca.st (upload the .card there once) — this app never parses .card contents. VFMania has no W/L record. Cloud push/pull is untested against a live Cloudflare account in the lab; the first real sync is yours to verify. VF2 (Saturn) RA game ID is 14565 (verified 2026-12-05).
 </footer>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -252,6 +293,213 @@ function statsLine(s) {
   return s.wins + "–" + s.losses + " · " + rate + " · " + streak;
 }
 
+function formatAvg(wins, total) {
+  if (!total) return "—";
+  const avg = wins / total;
+  if (avg >= 1) return "1.000";
+  return avg.toFixed(3).replace(/^0/, "");
+}
+function barcodeSVG(text) {
+  // Deterministic bars from the tracking number: 5 bars per character,
+  // widths from the character code's bits. Decorative, not a real symbology.
+  let bars = "";
+  let x = 0;
+  for (const ch of String(text)) {
+    const code = ch.charCodeAt(0);
+    for (let i = 0; i < 5; i++) {
+      const w = ((code >> i) & 1) ? 4 : 2;
+      bars += `<rect x="${x}" y="0" width="${w}" height="40" fill="#1c1c1e"/>`;
+      x += w + 2;
+    }
+    x += 3;
+  }
+  return `<svg width="${x}" height="40" viewBox="0 0 ${x} 40" role="img" aria-label="barcode ${esc(text)}">${bars}</svg>`;
+}
+function recordBySource(cardId) {
+  const rows = {};
+  for (const m of STATE.matches) {
+    if (m.card_id !== cardId) continue;
+    const r = rows[m.source] || (rows[m.source] = { win: 0, loss: 0 });
+    r[m.result === "win" ? "win" : "loss"]++;
+  }
+  return rows;
+}
+let VIEW = "access";
+const FLIPPED = new Set();
+function bbCardHtml(c) {
+  const s = c.stats;
+  const bySource = recordBySource(c.id);
+  const sourceRows = Object.entries(bySource).map(([src, r]) =>
+    `<tr><td>${esc(src)}</td><td>${r.win}–${r.loss}</td><td>${formatAvg(r.win, r.win + r.loss)}</td></tr>`).join("");
+  const issued = String(c.created_at || "").slice(0, 10) || "—";
+  const flipped = FLIPPED.has(c.id) ? " flipped" : "";
+  return `<div>
+    <div class="bbcard${flipped}" data-bbcard="${c.id}">
+      <div class="inner">
+        <div class="bbface">
+          <div class="bbart" ${c.artUrl ? `style="background-image:url(${esc(c.artUrl)})"` : ""}>
+            ${c.avatarUrl ? `<img class="bbavatar" src="${esc(c.avatarUrl)}" alt="">` : `<div class="bbavatar mono">${esc((c.character || "?")[0])}</div>`}
+          </div>
+          <div class="bbplate">
+            <div class="bbname">${esc(c.ring_name || c.character)}</div>
+            <div class="bbchar">${esc(c.character)}${c.ring_name ? " · " + esc(c.ring_name) : ""}</div>
+          </div>
+          <div class="bbstrip">
+            <span class="bbrank">${esc(c.rank)}${c.title ? " · " + esc(c.title) : ""}</span>
+            <span>${s.wins}–${s.losses} · ${formatAvg(s.wins, s.total)}</span>
+            <span class="track">${esc(c.tracking_number || "")}</span>
+          </div>
+        </div>
+        <div class="bbface back">
+          <div class="bbback" style="display:flex; flex-direction:column; height:100%">
+            <h4>${esc(c.ring_name || c.character)}</h4>
+            <div class="bbtrack">${esc(c.tracking_number || "")} · issued ${esc(issued)} · ${esc(c.character)}</div>
+            <table><thead><tr><th>Source</th><th>W–L</th><th>Avg</th></tr></thead><tbody>
+              ${sourceRows || `<tr><td colspan="3">No matches logged yet.</td></tr>`}
+              <tr><td><b>Career</b></td><td><b>${s.wins}–${s.losses}</b></td><td><b>${formatAvg(s.wins, s.total)}</b></td></tr>
+            </tbody></table>
+            ${c.notes ? `<div class="bbnotes">${esc(c.notes)}</div>` : ""}
+            <div class="bbfoot">
+              ${barcodeSVG(c.tracking_number || "")}
+              <div class="bbnum">${esc(c.tracking_number || "")}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button class="secondary bbflip" data-bbflip="${c.id}">${FLIPPED.has(c.id) ? "Show front" : "Flip to back"}</button>
+  </div>`;
+}
+
+// --- animation detection from image bytes (same rules as src/images.ts) ---
+function countGifFramesBytes(b) {
+  if (b.length < 13) return 0;
+  const h = String.fromCharCode(...b.subarray(0, 6));
+  if (h !== "GIF87a" && h !== "GIF89a") return 0;
+  const packed = b[10];
+  let pos = 13;
+  if (packed & 0x80) pos += 3 * (1 << ((packed & 0x07) + 1));
+  const skipSub = () => { while (pos < b.length) { const s = b[pos++]; if (s === 0) break; pos += s; } };
+  let frames = 0;
+  while (pos < b.length) {
+    const x = b[pos];
+    if (x === 0x3b) break;
+    if (x === 0x2c) {
+      frames++;
+      if (pos + 10 > b.length) break;
+      const ip = b[pos + 9];
+      pos += 10;
+      if (ip & 0x80) pos += 3 * (1 << ((ip & 0x07) + 1));
+      pos += 1;
+      skipSub();
+    } else if (x === 0x21) {
+      if (pos + 2 > b.length) break;
+      pos += 2;
+      skipSub();
+    } else break;
+  }
+  return frames;
+}
+function isAnimatedBytes(b, mime) {
+  if (mime === "image/gif") return countGifFramesBytes(b) > 1;
+  if (mime === "image/webp") {
+    if (b.length < 12) return false;
+    if (String.fromCharCode(...b.subarray(0, 4)) !== "RIFF" || String.fromCharCode(...b.subarray(8, 12)) !== "WEBP") return false;
+    let pos = 12;
+    while (pos + 8 <= b.length) {
+      const chunk = String.fromCharCode(...b.subarray(pos, pos + 4));
+      const size = b[pos + 4] | (b[pos + 5] << 8) | (b[pos + 6] << 16) | (b[pos + 7] << 24);
+      if (chunk === "ANMF") return true;
+      if (chunk === "VP8X" && pos + 9 <= b.length && (b[pos + 8] & 0x10 || b[pos + 8] & 0x02)) return true;
+      pos += 8 + size + (size % 2);
+    }
+    return false;
+  }
+  if (mime === "image/png") {
+    let pos = 8;
+    while (pos + 8 <= b.length) {
+      const size = (b[pos] << 24) | (b[pos + 1] << 16) | (b[pos + 2] << 8) | b[pos + 3];
+      const type = String.fromCharCode(...b.subarray(pos + 4, pos + 8));
+      if (type === "acTL") return true;
+      if (type === "IDAT") return false;
+      pos += 12 + size;
+    }
+  }
+  return false;
+}
+function bytesToBase64(bytes) {
+  let bin = "";
+  const CHUNK = 8192;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+}
+/** Prepare one picture for the cloud save: animated images pass through
+    untouched; stills are downscaled to a small JPEG via canvas. */
+async function prepareCloudImage(url, maxDim) {
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const buf = new Uint8Array(await res.arrayBuffer());
+  const mime = (res.headers.get("content-type") || "").split(";")[0].trim();
+  if (isAnimatedBytes(buf, mime)) {
+    return { mime, data: bytesToBase64(buf), animated: true };
+  }
+  const blob = new Blob([buf], { type: mime });
+  const bitmap = await createImageBitmap(blob);
+  const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, w, h);
+  const out = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+  if (!out) return null;
+  return { mime: "image/jpeg", data: bytesToBase64(new Uint8Array(await out.arrayBuffer())), animated: false };
+}
+async function prepareCloudImages() {
+  const out = [];
+  for (const c of STATE.cards) {
+    const entry = { cardId: c.id, trackingNumber: c.tracking_number, avatar: null, art: null };
+    let any = false;
+    for (const kind of ["avatar", "art"]) {
+      const url = kind === "avatar" ? c.avatarUrl : c.artUrl;
+      if (!url) continue;
+      try {
+        const img = await prepareCloudImage(url, kind === "avatar" ? 256 : 640);
+        if (img) { entry[kind] = img; any = true; }
+      } catch (e) { /* skip this picture — the push still goes ahead */ }
+    }
+    if (any) out.push(entry);
+  }
+  return out;
+}
+
+let EDIT_ID = null;
+function startEdit(c) {
+  EDIT_ID = c.id;
+  const f = $("#card-form");
+  f.character.value = c.character;
+  f.ringName.value = c.ring_name || "";
+  f.rank.value = c.rank;
+  f.title.value = c.title || "";
+  f.accent.value = c.accent || "#c0392b";
+  f.notes.value = c.notes || "";
+  $("#card-submit").textContent = "Save changes";
+  $("#card-cancel").hidden = false;
+  $("#card-edit-info").hidden = false;
+  $("#card-edit-info").textContent = "Editing " + (c.tracking_number || "") + " — the serial is shown read-only and is not changed by editing.";
+  f.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function cancelEdit() {
+  EDIT_ID = null;
+  const f = $("#card-form");
+  f.reset();
+  $("#card-submit").textContent = "Add card";
+  $("#card-cancel").hidden = true;
+  $("#card-edit-info").hidden = true;
+}
+
 async function load() {
   STATE = await api("/api/state");
   render();
@@ -268,13 +516,23 @@ function render() {
   $("#cloud-key").textContent = st.cloud.key;
 
   $("#cards-empty").hidden = st.cards.length > 0;
+  $("#cards").hidden = VIEW !== "access";
+  $("#bbcards").hidden = VIEW !== "baseball";
+  $("#view-access").classList.toggle("active", VIEW === "access");
+  $("#view-baseball").classList.toggle("active", VIEW === "baseball");
   $("#cards").innerHTML = st.cards.map((c) => `
     <div class="vfcard">
       <div class="stripe" style="background:${esc(c.accent)}"></div>
-      <div class="body">
+      <div class="body${c.artUrl ? " cardart" : ""}" ${c.artUrl ? `style="background-image:linear-gradient(rgba(255,255,255,.88),rgba(255,255,255,.88)),url(${esc(c.artUrl)})"` : ""}>
         <div class="label">Personal VF Access Card</div>
-        <h3>${esc(c.character)}</h3>
-        <div class="ring">${esc(c.ring_name) || "—"}</div>
+        <div class="cardhead">
+          ${c.avatarUrl ? `<img class="avatar" src="${esc(c.avatarUrl)}" alt="">` : `<div class="monogram">${esc((c.character || "?")[0])}</div>`}
+          <div>
+            <h3>${esc(c.character)}</h3>
+            <div class="ring">${esc(c.ring_name) || "—"}</div>
+          </div>
+        </div>
+        <div class="track">${esc(c.tracking_number || "")}</div>
         <div class="rank">${esc(c.rank)}${c.title ? " · " + esc(c.title) : ""}</div>
         <div class="stats">${esc(statsLine(c.stats))}</div>
         <div class="stats">Playtime: ${esc(fmtPlaytime(c.playtime_seconds))}</div>
@@ -282,12 +540,25 @@ function render() {
         <div class="actions">
           <button data-win="${c.id}">+ Win</button>
           <button data-loss="${c.id}">+ Loss</button>
+          <button class="secondary" data-edit-card="${c.id}">Edit</button>
           <button class="secondary" data-export="${c.id}">Export JSON</button>
           <button class="danger" data-del-card="${c.id}">Delete</button>
         </div>
+        <div class="imgrow">
+          <span>Avatar ${c.avatarUrl ? `<img class="thumb" src="${esc(c.avatarUrl)}" alt="">` : "—"}</span>
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-img-upload="${c.id}" data-kind="avatar">
+          ${c.avatarUrl ? `<button class="secondary" data-img-remove="${c.id}" data-kind="avatar">Remove</button>` : ""}
+        </div>
+        <div class="imgrow">
+          <span>Card art ${c.artUrl ? `<img class="thumb" src="${esc(c.artUrl)}" alt="">` : "—"}</span>
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-img-upload="${c.id}" data-kind="art">
+          ${c.artUrl ? `<button class="secondary" data-img-remove="${c.id}" data-kind="art">Remove</button>` : ""}
+        </div>
+        <p class="sub" style="margin:6px 0 0">JPG, PNG, WebP or GIF, up to 8 MiB. Animated GIFs stay animated.</p>
       </div>
     </div>`).join("");
-  $("#match-card").innerHTML = st.cards.map((c) => `<option value="${c.id}">${esc(c.character)}${c.ring_name ? " (" + esc(c.ring_name) + ")" : ""}</option>`).join("");
+  $("#bbcards").innerHTML = st.cards.map((c) => bbCardHtml(c)).join("");
+  $("#match-card").innerHTML = st.cards.map((c) => `<option value="${c.id}">${esc(c.tracking_number || "")} · ${esc(c.character)}${c.ring_name ? " (" + esc(c.ring_name) + ")" : ""}</option>`).join("");
 
   $("#match-empty").hidden = st.matches.length > 0;
   const cardById = Object.fromEntries(st.cards.map((c) => [c.id, c.character]));
@@ -385,6 +656,14 @@ document.addEventListener("click", async (e) => {
     if (ds.win) { await postJson("/api/matches", { cardId: +ds.win, result: "win", source: "arcade" }); await load(); }
     else if (ds.loss) { await postJson("/api/matches", { cardId: +ds.loss, result: "loss", source: "arcade" }); await load(); }
     else if (ds.delCard) { if (confirm("Delete this card and its match log?")) { await api("/api/cards/" + ds.delCard, { method: "DELETE" }); await load(); } }
+    else if (ds.editCard) { const c = STATE.cards.find((x) => x.id === +ds.editCard); if (c) startEdit(c); }
+    else if (ds.bbflip) { const id = +ds.bbflip; FLIPPED.has(id) ? FLIPPED.delete(id) : FLIPPED.add(id); render(); }
+    else if (ds.imgRemove) {
+      if (confirm("Remove this picture from the card?")) {
+        await api("/api/cards/" + ds.imgRemove + "/" + ds.kind, { method: "DELETE" });
+        await load();
+      }
+    }
     else if (ds.export) { window.open("/api/cards/" + ds.export + "/export", "_blank"); }
     else if (ds.delMatch) { await api("/api/matches/" + ds.delMatch, { method: "DELETE" }); await load(); }
     else if (ds.delRagame) { await api("/api/ra/games/" + ds.delRagame, { method: "DELETE" }); await load(); }
@@ -402,15 +681,22 @@ document.addEventListener("click", async (e) => {
       await load();
     }
     else if (t.id === "cloud-push") {
-      msg("#cloud-msg", "Pushing…");
-      try { await postJson("/api/cloud/push", {}); msg("#cloud-msg", "Pushed to cloud.", true); } catch (err2) { msg("#cloud-msg", err2.message, false); }
+      msg("#cloud-msg", "Preparing pictures and pushing…");
+      try {
+        const images = await prepareCloudImages();
+        const r = await postJson("/api/cloud/push", { images });
+        msg("#cloud-msg", "Pushed to cloud" + (r.images ? " (" + r.images + " image" + (r.images === 1 ? "" : "s") + " included)." : "."), true);
+      } catch (err2) { msg("#cloud-msg", err2.message, false); }
       await load();
     }
     else if (t.id === "cloud-pull") {
       if (!t.classList.contains("armed")) { t.classList.add("armed"); t.textContent = "Click again — pull replaces all local cards"; return; }
       t.classList.remove("armed"); t.textContent = "Pull from cloud";
       msg("#cloud-msg", "Pulling…");
-      try { await postJson("/api/cloud/pull", { confirm: true }); msg("#cloud-msg", "Pulled from cloud — local cards replaced.", true); } catch (err2) { msg("#cloud-msg", err2.message, false); }
+      try {
+        const r = await postJson("/api/cloud/pull", { confirm: true });
+        msg("#cloud-msg", "Pulled from cloud — local cards replaced" + (r.images ? " (" + r.images + " image" + (r.images === 1 ? "" : "s") + " restored)." : "."), true);
+      } catch (err2) { msg("#cloud-msg", err2.message, false); }
       await load();
     }
     else if (t.id === "cloud-delete") {
@@ -419,6 +705,9 @@ document.addEventListener("click", async (e) => {
       try { await postJson("/api/cloud/delete", { confirm: true }); msg("#cloud-msg", "Cloud value deleted (local cards untouched).", true); } catch (err2) { msg("#cloud-msg", err2.message, false); }
       await load();
     }
+    else if (t.id === "view-access") { VIEW = "access"; render(); }
+    else if (t.id === "view-baseball") { VIEW = "baseball"; render(); }
+    else if (t.id === "card-cancel") { cancelEdit(); }
     else if (t.id === "worker-copy") {
       await navigator.clipboard.writeText($("#worker-snippet").textContent);
       t.textContent = "Copied";
@@ -433,6 +722,21 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("change", async (e) => {
   const t = e.target;
+  if (t.dataset && t.dataset.imgUpload !== undefined) {
+    const file = t.files && t.files[0];
+    if (!file) return;
+    const up = new FormData();
+    up.append("file", file);
+    try {
+      const res = await fetch("/api/cards/" + t.dataset.imgUpload + "/" + t.dataset.kind, { method: "POST", body: up });
+      const r = await res.json();
+      if (!res.ok) throw new Error(r.error || "HTTP " + res.status);
+      msg("#card-msg", "Picture saved.", true);
+    } catch (err2) {
+      msg("#card-msg", err2.message, false);
+    }
+    await load();
+  }
   if (t.dataset && t.dataset.retroLink !== undefined) {
     await postJson("/api/retroarch/" + t.dataset.retroLink + "/link", { cardId: +t.value || 0 });
     await load();
@@ -450,8 +754,17 @@ document.addEventListener("submit", async (e) => {
   const fail = (m) => msg(f.id ? "#" + f.id.replace("-form", "-msg") : "#recomp-msg", m, false);
   try {
     if (f.id === "card-form") {
-      await postJson("/api/cards", { character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes") });
-      msg("#card-msg", "Card added.", true); f.reset(); await load();
+      if (EDIT_ID) {
+        await api("/api/cards/" + EDIT_ID, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes") }) });
+        msg("#card-msg", "Card updated.", true);
+        cancelEdit();
+        await load();
+      } else {
+        const r = await postJson("/api/cards", { character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes") });
+        msg("#card-msg", "Card added" + (r.trackingNumber ? " (" + r.trackingNumber + ")." : "."), true);
+        f.reset();
+        await load();
+      }
     } else if (f.id === "match-form") {
       await postJson("/api/matches", { cardId: +get("cardId"), result: get("result"), source: get("source"), opponent: get("opponent"), note: get("note") });
       msg("#match-msg", "Match logged.", true); await load();

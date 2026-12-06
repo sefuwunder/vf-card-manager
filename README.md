@@ -32,6 +32,23 @@ pick a title from the tree your win rate puts you in:
 
 The W/L record, win rate and current streak are derived from the match log.
 
+Each card gets a serial number at creation — VF-0001, VF-0002, … — from a
+dedicated counter. The number shows on both card views, in the card switcher
+and read-only in the edit form, and travels with the cloud save. A deleted
+card's number is retired and never re-issued. Cards created before serials
+existed are backfilled in creation order on next start.
+
+Each card can carry an avatar portrait and background card art (JPG, PNG,
+WebP or GIF, up to 8 MiB each). The avatar replaces the monogram; the art
+fills both card views as a background. Pictures are stored as files under
+`data/card-images/` (gitignored) and persist across restarts.
+
+A display toggle switches between the landscape access-card view and a
+baseball-card view at true trading-card proportions (2.5″ × 3.5″, 5:7): a
+collector front with art, avatar, name plate, rank and record strip, and a
+flip-to-back with the career record table broken down by source, scouting
+notes, issue date and a barcode drawn from the serial number.
+
 ### Match log
 
 Log a win or loss per card, tagged with a source: VF1/VF2/VF3/VF4 recomp,
@@ -124,10 +141,23 @@ SQLite only and are never shown again. 15s timeouts, honest 401/403/404
 messages. Free-tier limits: 100k reads/day, 1k writes/day, 1k deletes/day,
 1k lists/day, 1GB storage, 25 MiB max value, 1 write/sec per key.
 
+A push also carries scaled-down copies of your card pictures — avatar up to
+256px, card art up to 640px, re-encoded as small JPEGs in the browser — so a
+pull on another device restores the artwork instead of blank monograms. The
+push/pull messages report how many pictures went up or came down. Animated
+GIFs (and animated WebP) stay animated through the whole process: animation
+is detected from the image bytes (GIF frame count, WebP animation chunks)
+and animated images travel in their original form, never re-encoded to JPEG.
+The server re-verifies animation from the decoded bytes before accepting or
+restoring any picture over the still-image cap (animated up to the same 8 MiB
+upload ceiling). Full-resolution originals stay on the device that uploaded
+them, and older cloud saves without pictures still restore fine.
+
 ### JSON export
 
-Per card, a VF.NET-compatible field set: name, favorite characters, online
-rank, world stage rank, playtime (seconds + human), wins, losses, win rate.
+Per card, a VF.NET-compatible field set: name, tracking number, favorite
+characters, online rank, world stage rank, playtime (seconds + human), wins,
+losses, win rate.
 
 ## Honest limits
 
@@ -138,7 +168,6 @@ rank, world stage rank, playtime (seconds + human), wins, losses, win rate.
 - VFMania has no W/L record.
 - Cloud push/pull was not verified against a live Cloudflare account in the
   lab (egress blocked) — the first real sync is yours to verify.
-- VF2 (Saturn) has no confirmed RetroAchievements game ID — see above.
 
 ## Tests
 
@@ -150,7 +179,9 @@ Covers the rank ladder and title-tree boundaries, the VanillaAccessCode
 vectors (from flyinghead/vfnet's own test), the VFMania parser against saved
 samples of the salveX page in both locales (`tests/fixtures/`), the vfnet
 player-page parser against the real template anchors, the KV key/payload
-shape, and the RetroArch/recomp parsers.
+shape, the RetroArch/recomp parsers, tracking-number assignment / non-reuse /
+backfill ordering, and GIF/WebP/PNG animation detection plus upload and
+cloud-image validation against hand-built fixtures.
 
 ## Files
 
@@ -164,5 +195,6 @@ shape, and the RetroArch/recomp parsers.
 - `src/recomp.ts` — `settings.ini` / `log.txt` parsers
 - `src/ra.ts` — RetroAchievements API client
 - `src/cloudflare.ts` — Workers KV client (direct + Worker) + Worker snippet
-- `src/db.ts` — SQLite schema
+- `src/db.ts` — SQLite schema, serial-number counter + backfill
+- `src/images.ts` — image upload validation, GIF/WebP/PNG animation detection, cloud-image validation
 - `tests/` — bun test suite + VFMania fixtures

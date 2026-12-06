@@ -39,6 +39,74 @@ describe("Cloudflare KV save", () => {
     ).toThrow(/vfnetCards/);
   });
 
+  test("payload with images round-trips; old saves without images still parse", () => {
+    const smallJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
+    const withImages = buildCloudPayload({
+      cards: [{ id: 1, character: "Akira", tracking_number: "VF-0001" }],
+      matches: [],
+      vfnetCards: [],
+      vfmaniaLinks: [],
+      playtime: [],
+      images: [
+        {
+          cardId: 1,
+          trackingNumber: "VF-0001",
+          avatar: { mime: "image/jpeg", data: smallJpeg, animated: false },
+          art: null,
+        },
+      ],
+    });
+    const back = parseCloudPayload(JSON.stringify(withImages));
+    expect(back.images).toHaveLength(1);
+    expect(back.images?.[0].trackingNumber).toBe("VF-0001");
+    expect(back.images?.[0].avatar?.mime).toBe("image/jpeg");
+    expect(back.images?.[0].art).toBeNull();
+
+    // A v1 save from before images existed: no "images" key at all.
+    const old = parseCloudPayload(
+      JSON.stringify({
+        version: 1,
+        app: "vf-card-manager",
+        exportedAt: new Date().toISOString(),
+        cards: [],
+        matches: [],
+        vfnetCards: [],
+        vfmaniaLinks: [],
+        playtime: [],
+      }),
+    );
+    expect(old.images).toEqual([]);
+  });
+
+  test("parseCloudPayload rejects bad image entries", () => {
+    const base = {
+      version: 1,
+      app: "vf-card-manager",
+      exportedAt: new Date().toISOString(),
+      cards: [],
+      matches: [],
+      vfnetCards: [],
+      vfmaniaLinks: [],
+      playtime: [],
+    };
+    expect(() => parseCloudPayload(JSON.stringify({ ...base, images: "nope" }))).toThrow(/not a list/);
+    expect(() =>
+      parseCloudPayload(
+        JSON.stringify({ ...base, images: [{ cardId: 1, avatar: null, art: null }] }),
+      ),
+    ).toThrow(/tracking number/);
+    expect(() =>
+      parseCloudPayload(
+        JSON.stringify({
+          ...base,
+          images: [
+            { cardId: 1, trackingNumber: "VF-0001", avatar: { mime: "image/bmp", data: "AAAA", animated: false }, art: null },
+          ],
+        }),
+      ),
+    ).toThrow(/unsupported MIME/);
+  });
+
   test("direct KV REST URL shape", () => {
     expect(directKvUrl("acct123", "ns456")).toBe(
       "https://api.cloudflare.com/client/v4/accounts/acct123/storage/kv/namespaces/ns456/values/vf-card-manager-save-v1",
