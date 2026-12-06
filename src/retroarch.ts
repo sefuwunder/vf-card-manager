@@ -18,10 +18,17 @@ export interface RetroArchRecord {
   playtimeSeconds: number;
   lastPlayed: string | null;
   sourceFile: string;
+  /** True when the entry came from the linuxloader core (Sega Lindbergh). */
+  isLindbergh: boolean;
 }
 
 export function isVfEntry(label: string, extra = ""): boolean {
   return /virtua\s*fighter/i.test(`${label} ${extra}`);
+}
+
+/** A playlist entry belongs to the linuxloader core when its core path or db name says Lindbergh. */
+export function isLindberghEntry(corePath: string, dbName: string): boolean {
+  return /linuxloader/i.test(corePath) || /lindbergh/i.test(dbName);
 }
 
 function runtimePartsToSeconds(h: unknown, m: unknown, s: unknown): number {
@@ -79,6 +86,7 @@ export function parseLpl(text: string, sourceFile: string): LplResult {
       ),
       lastPlayed: lastPlayedFromParts(item),
       sourceFile,
+      isLindbergh: isLindberghEntry(String(item.core_path ?? ""), dbName),
     });
   }
   return { records, skipped };
@@ -112,6 +120,8 @@ export function parseLrtl(text: string, sourceFile: string): LrtlResult {
       playtimeSeconds: seconds,
       lastPlayed: obj.last_played ? String(obj.last_played) : null,
       sourceFile,
+      // A .lrtl carries no core info, so a Lindbergh runtime log cannot be told apart here.
+      isLindbergh: false,
     },
   };
 }

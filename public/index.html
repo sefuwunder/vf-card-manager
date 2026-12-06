@@ -181,6 +181,18 @@
   </section>
 
   <section>
+    <h2>Sega Lindbergh (linuxloader core)</h2>
+    <p class="sub">Import Virtua Fighter 5 files from the RetroArch <code>linuxloader</code> core: <code>saves/linuxloader/DVP-XXXX.eeprom.bin</code> and <code>.sram.bin</code>, player cards <code>Card_01.crd</code> / <code>Card_02.crd</code>, the <code>Sega - Lindbergh.lpl</code> playlist, <code>.lindbergh</code> game files and <code>linuxloader.ini</code>. Files are parsed on the server — only the decoded data is stored. EEPROM sections are CRC-checked; SRAM and the card's player-data blocks have no documented layout, so they are shown as raw hex and nothing is guessed. This core has no save states and no RetroAchievements support, so neither is wired in.</p>
+    <form id="lindbergh-form">
+      <label>Files <input type="file" name="files" multiple accept=".bin,.crd,.lpl,.lindbergh,.ini"></label>
+      <button type="submit">Import</button>
+    </form>
+    <p class="msg" id="lindbergh-msg"></p>
+    <div id="lindbergh-list"></div>
+    <p class="empty" id="lindbergh-empty" hidden>No Lindbergh files imported yet.</p>
+  </section>
+
+  <section>
     <h2>mr-finster Recomps</h2>
     <p class="sub">Record which VF recomps are installed. Upload a recomp's <code>settings.ini</code> (tutorial lesson/fighter, completed lessons) or <code>log.txt</code> (session info) to parse it.</p>
     <form id="recomp-form">
@@ -263,7 +275,7 @@
   </section>
 </main>
 <footer>
-  Honest limits: RetroAchievements sync needs your own RA key. VF.Net sync needs a card registered on vfnet.flyca.st (upload the .card there once) — this app never parses .card contents. VFMania has no W/L record. Cloud push/pull is untested against a live Cloudflare account in the lab; the first real sync is yours to verify. VF2 (Saturn) RA game ID is 14565 (verified 2026-12-05).
+  Honest limits: RetroAchievements sync needs your own RA key. VF.Net sync needs a card registered on vfnet.flyca.st (upload the .card there once) — this app never parses .card contents. VFMania has no W/L record. Cloud push/pull is untested against a live Cloudflare account in the lab; the first real sync is yours to verify. VF2 (Saturn) RA game ID is 14565 (verified 2026-12-05). Lindbergh SRAM and .crd player-data blocks are unmapped — shown raw, never guessed. The linuxloader core has no save states or RetroAchievements support.
 </footer>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -505,6 +517,64 @@ async function load() {
   render();
 }
 
+function hexBlock(hex) {
+  if (!hex) return "—";
+  const lines = [];
+  for (let i = 0; i < hex.length; i += 32) lines.push(hex.slice(i, i + 32));
+  return `<pre style="word-break:break-all; white-space:pre-wrap; margin:4px 0 0">${esc(lines.join("\n"))}</pre>`;
+}
+function lindberghHtml(r) {
+  const d = r.data_json ? JSON.parse(r.data_json) : {};
+  const head = `<b>${esc(r.game_label || "Lindbergh")}</b> <span class="sub">${esc(r.dvp || "")} · ${esc(r.file_name)}</span>
+    <button class="danger" data-del-lindbergh="${r.id}" style="float:right">Delete</button>`;
+  if (r.kind === "eeprom") {
+    const crcLine = d.sections.map((s) => s.name + " " + (s.present ? (s.crcOk ? "✓" : "✗") : "—")).join(" · ");
+    const secRows = d.sections.map((s) => `<tr><td>${esc(s.name)}</td><td>0x${s.offset.toString(16).padStart(4, "0")}</td><td>${s.size}</td>
+      <td>${s.present ? (s.crcOk ? "✓" : "✗") : "absent"}</td><td>${s.dupOk === null ? "—" : s.dupOk ? "✓" : "✗"}</td></tr>`).join("");
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      ${head}
+      <p class="profile">EEPROM · ${esc(d.size)} bytes · Region: <b>${esc(d.region ?? "—")}</b> · Serial: ${esc(d.serial ?? "—")} · Freeplay: <b>${d.freeplay === null ? "—" : d.freeplay ? "ON" : "off"}</b><br>
+      Coin chute: ${esc(d.coinChuteType ?? "—")} · Service: ${esc(d.serviceType ?? "—")} · Cabinet: <b>${esc(d.cabinetMode ?? "—")}</b>${d.cabinetMode === null ? " (file ≤ 0x1000, no cabinet byte)" : ""}<br>
+      CRC: ${esc(crcLine)}</p>
+      ${d.uninitialized ? `<p class="msg err">Uninitialized EEPROM (under 832 bytes) — the loader rebuilds the sections on first boot.</p>` : ""}
+      ${d.eth0 ? `<p class="sub">ETH0: DHCP ${d.eth0.dhcp ? "on" : "off"} · ${esc(d.eth0.ip)} / ${esc(d.eth0.netmask)}${d.eth0.otherAddresses.filter((a) => a !== "0.0.0.0").length ? " · " + esc(d.eth0.otherAddresses.join(", ")) : ""}</p>` : ""}
+      ${d.eth1 ? `<p class="sub">ETH1: DHCP ${d.eth1.dhcp ? "on" : "off"} · ${esc(d.eth1.ip)} / ${esc(d.eth1.netmask)}${d.eth1.otherAddresses.filter((a) => a !== "0.0.0.0").length ? " · " + esc(d.eth1.otherAddresses.join(", ")) : ""}</p>` : ""}
+      <details><summary>Section detail (CRC + duplicate copy at +0x200)</summary>
+      <table><thead><tr><th>Section</th><th>Offset</th><th>Size</th><th>CRC</th><th>Duplicate</th></tr></thead><tbody>${secRows}</tbody></table></details>
+      ${d.backupHex ? `<details><summary>BACKUP section — raw (layout undocumented)</summary>${hexBlock(d.backupHex)}</details>` : ""}
+    </div>`;
+  }
+  if (r.kind === "sram") {
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      ${head}
+      <p class="profile">SRAM · ${esc(d.size)} bytes · Board save RAM — contents unmapped, shown as raw hex.</p>
+      <details><summary>Raw hex${d.truncated ? " (first 4096 bytes — file over 64 KiB)" : ""}</summary>${hexBlock(d.hex)}</details>
+    </div>`;
+  }
+  if (r.kind === "card") {
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      ${head}
+      <p class="profile">VF5 player card — header verified, 2048 bytes. The header is identical for every new card, so no per-card serial lives in it; the card is registered by file name.</p>
+      <p class="sub">Player-data blocks written: ${d.nonZeroBlocks.length ? esc(d.nonZeroBlocks.join(", ")) + " (8-byte blocks after the 56-byte header — layout unmapped)" : "none yet — fresh card"}</p>
+      <details><summary>Raw card data (after the 56-byte header)</summary>${hexBlock(d.dataHex)}</details>
+    </div>`;
+  }
+  if (r.kind === "gamefile") {
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      ${head}
+      <p class="profile">.lindbergh game file · Program: <code>${esc(d.programPath || "—")}</code> · Game: <b>${esc(d.game ?? "not identified from the path")}</b></p>
+    </div>`;
+  }
+  if (r.kind === "ini") {
+    const rows = [["EEPROM_PATH", d.eepromPath], ["SRAM_PATH", d.sramPath], ["CARDFILE_01", d.cardFile1], ["CARDFILE_02", d.cardFile2], ["ID_CARDFOLDER", d.idCardFolder]];
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      ${head}
+      <p class="profile">linuxloader.ini — file paths it overrides:</p>
+      <p class="sub">${rows.map(([k, v]) => esc(k) + ": " + esc(v ?? "— (default)")).join("<br>")}</p>
+    </div>`;
+  }
+  return `<div>${head}</div>`;
+}
 function render() {
   const st = STATE;
   $("#rank-select").innerHTML = st.meta.ranks.map((r) => `<option>${esc(r)}</option>`).join("");
@@ -589,10 +659,13 @@ function render() {
 
   $("#retro-empty").hidden = st.retroarch.length > 0;
   $("#retro-table tbody").innerHTML = st.retroarch.map((r) => `<tr>
-    <td>${esc(r.label)}</td><td>${esc(r.core_name || "—")}</td><td>${esc(fmtPlaytime(r.playtime_seconds))}</td>
+    <td>${esc(r.label)}</td><td>${esc(r.core_name || "—")}${r.is_lindbergh ? " · Lindbergh" : ""}</td><td>${esc(fmtPlaytime(r.playtime_seconds))}</td>
     <td>${esc(r.last_played || "—")}</td><td>${esc(r.source_file)}</td>
     <td><select data-retro-link="${r.id}"><option value="">— none —</option>${st.cards.map((c) => `<option value="${c.id}" ${r.card_id === c.id ? "selected" : ""}>${esc(c.character)}</option>`).join("")}</select></td>
     <td><button class="danger" data-del-retro="${r.id}">Delete</button></td></tr>`).join("");
+
+  $("#lindbergh-empty").hidden = st.lindbergh.length > 0;
+  $("#lindbergh-list").innerHTML = st.lindbergh.map((r) => lindberghHtml(r)).join("");
 
   $("#recomp-empty").hidden = st.recomps.length > 0;
   $("#recomps").innerHTML = st.recomps.map((r) => {
@@ -668,6 +741,7 @@ document.addEventListener("click", async (e) => {
     else if (ds.delMatch) { await api("/api/matches/" + ds.delMatch, { method: "DELETE" }); await load(); }
     else if (ds.delRagame) { await api("/api/ra/games/" + ds.delRagame, { method: "DELETE" }); await load(); }
     else if (ds.delRetro) { await api("/api/retroarch/" + ds.delRetro, { method: "DELETE" }); await load(); }
+    else if (ds.delLindbergh) { await api("/api/lindbergh/" + ds.delLindbergh, { method: "DELETE" }); await load(); }
     else if (ds.delRecomp) { await api("/api/recomps/" + ds.delRecomp, { method: "DELETE" }); await load(); }
     else if (ds.delVfnet) { await api("/api/vfnet/cards/" + ds.delVfnet, { method: "DELETE" }); await load(); }
     else if (ds.delVfmania) { if (confirm("Disconnect this VFMania profile?")) { await api("/api/vfmania/" + ds.delVfmania, { method: "DELETE" }); await load(); } }
@@ -790,6 +864,16 @@ document.addEventListener("submit", async (e) => {
       const r = await res.json();
       if (!res.ok) throw new Error(r.error || "HTTP " + res.status);
       msg("#retro-msg", `Imported ${r.imported}, skipped ${r.skipped}.` + (r.notes.length ? " " + r.notes.join(" ") : ""), true);
+      f.reset(); await load();
+    } else if (f.id === "lindbergh-form") {
+      const files = fd.getAll("files").filter((x) => x instanceof File && x.size > 0);
+      if (!files.length) { msg("#lindbergh-msg", "Choose at least one file.", false); return; }
+      const up = new FormData();
+      files.forEach((x) => up.append("files", x));
+      const res = await fetch("/api/lindbergh/import", { method: "POST", body: up });
+      const r = await res.json();
+      if (!res.ok) throw new Error(r.error || "HTTP " + res.status);
+      msg("#lindbergh-msg", `Imported ${r.imported}, skipped ${r.skipped}.` + (r.notes.length ? " " + r.notes.join(" ") : ""), true);
       f.reset(); await load();
     } else if (f.id === "recomp-form") {
       await postJson("/api/recomps", { name: get("name"), version: get("version"), path: get("path"), notes: get("notes") });

@@ -23,6 +23,15 @@ import {
   VFNET_GAME_NAMES,
 } from "./src/vfnet";
 import { parseLpl, parseLrtl, formatPlaytime } from "./src/retroarch";
+import {
+  decodeEeprom,
+  decodeSram,
+  decodeCard,
+  parseLindberghFile,
+  parseLindberghIni,
+  gameForDvp,
+  dvpFromFileName,
+} from "./src/lindbergh";
 import { parseSettingsIni, parseRecompLog } from "./src/recomp";
 import {
   raGetUserSummary,
@@ -161,6 +170,7 @@ function getState() {
       consoles: RA_CONSOLES,
     },
     retroarch: db.query("SELECT * FROM retroarch_records ORDER BY label").all(),
+    lindbergh: db.query("SELECT * FROM lindbergh_records ORDER BY file_name").all(),
     recomps: db.query("SELECT * FROM recomps ORDER BY name").all(),
     vfnetCards: db.query("SELECT * FROM vfnet_cards ORDER BY file_name").all(),
     vfmania: db.query("SELECT * FROM vfmania_links ORDER BY username").all(),
@@ -573,7 +583,7 @@ async function handle(req: Request): Promise<Response> {
     let skipped = 0;
     const notes: string[] = [];
     const insert = db.query(
-      "INSERT INTO retroarch_records (label, core_name, path, playtime_seconds, last_played, source_file) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO retroarch_records (label, core_name, path, playtime_seconds, last_played, source_file, is_lindbergh) VALUES (?, ?, ?, ?, ?, ?, ?)",
     );
     for (const file of files) {
       try {
@@ -582,7 +592,7 @@ async function handle(req: Request): Promise<Response> {
           const { records, skipped: n } = parseLpl(text, file.name);
           db.query("DELETE FROM retroarch_records WHERE source_file = ?").run(file.name);
           for (const r of records) {
-            insert.run(r.label, r.coreName, r.path, r.playtimeSeconds, r.lastPlayed, r.sourceFile);
+            insert.run(r.label, r.coreName, r.path, r.playtimeSeconds, r.lastPlayed, r.sourceFile, r.isLindbergh ? 1 : 0);
           }
           imported += records.length;
           skipped += n;
@@ -594,7 +604,7 @@ async function handle(req: Request): Promise<Response> {
             continue;
           }
           db.query("DELETE FROM retroarch_records WHERE source_file = ?").run(file.name);
-          insert.run(record.label, record.coreName, record.path, record.playtimeSeconds, record.lastPlayed, record.sourceFile);
+          insert.run(record.label, record.coreName, record.path, record.playtimeSeconds, record.lastPlayed, record.sourceFile, 0);
           imported++;
         } else {
           notes.push(`${file.name}: not a .lpl or .lrtl file, skipped.`);
@@ -625,6 +635,105 @@ async function handle(req: Request): Promise<Response> {
   const retroDel = path.match(/^\/api\/retroarch\/(\d+)$/);
   if (retroDel && method === "DELETE") {
     db.query("DELETE FROM retroarch_records WHERE id = ?").run(Number(retroDel[1]));
+    return json({ ok: true });
+  }
+
+  // ---- Sega Lindbergh (linuxloader core) import
+  // Files are parsed server-side; only the decoded data is stored.
+  // EEPROM sections are CRC-checked but a bad CRC never refuses an import.
+  // SRAM and .crd player-data blocks have no documented layout: raw hex only.
+  if (path === "/api/lindbergh/import" && method === "POST") {
+    const form = await req.formData();
+    const files = form.getAll("files").filter((f): f is File => f instanceof File);
+    if (files.length === 0) return err("Choose at least one Lindbergh file.");
+    let imported = 0;
+    let skipped = 0;
+    const notes: string[] = [];
+    const insert = db.query(
+      "INSERT INTO lindbergh_records (kind, dvp, game_label, file_name, data_json) VALUES (?, ?, ?, ?, ?)",
+    );
+    const replace = (kind: string, fileName: string) =>
+      db.query("DELETE FROM lindbergh_records WHERE kind = ? AND file_name = ?").run(kind, fileName);
+    const retroInsert = db.query(
+      "INSERT INTO retroarch_records (label, core_name, path, playtime_seconds, last_played, source_file, is_lindbergh) VALUES (?, ?, ?, ?, ?, ?, 1)",
+    );
+    for (const file of files) {
+      const name = file.name;
+      try {
+        if (/\.eeprom\.bin$/i.test(name) || /^eeprom\.bin$/i.test(name)) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const dvp = dvpFromFileName(name);
+          const game = dvp ? gameForDvp(dvp) : null;
+          if (dvp && !game) {
+            skipped++;
+            notes.push(`${name}: ${dvp} is not a Virtua Fighter game, skipped.`);
+            continue;
+          }
+          replace("eeprom", name);
+          insert.run("eeprom", dvp ?? "", game ?? "", name, JSON.stringify(decodeEeprom(bytes)));
+          imported++;
+        } else if (/\.sram\.bin$/i.test(name) || /^sram\.bin$/i.test(name)) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const dvp = dvpFromFileName(name);
+          const game = dvp ? gameForDvp(dvp) : null;
+          if (dvp && !game) {
+            skipped++;
+            notes.push(`${name}: ${dvp} is not a Virtua Fighter game, skipped.`);
+            continue;
+          }
+          replace("sram", name);
+          insert.run("sram", dvp ?? "", game ?? "", name, JSON.stringify(decodeSram(bytes)));
+          imported++;
+        } else if (/\.crd$/i.test(name)) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const decoded = decodeCard(bytes);
+          if (!decoded.isVf5) {
+            skipped++;
+            notes.push(`${name}: not a VF5 card (2048 bytes with the VF5 header required), skipped.`);
+            continue;
+          }
+          replace("card", name);
+          insert.run("card", "", "Virtua Fighter 5", name, JSON.stringify(decoded));
+          imported++;
+        } else if (/\.lpl$/i.test(name)) {
+          const text = await file.text();
+          const { records, skipped: n } = parseLpl(text, name);
+          const lind = records.filter((r) => r.isLindbergh);
+          db.query("DELETE FROM retroarch_records WHERE source_file = ?").run(name);
+          for (const r of lind) {
+            retroInsert.run(r.label, r.coreName, r.path, r.playtimeSeconds, r.lastPlayed, r.sourceFile);
+          }
+          imported += lind.length;
+          skipped += n + (records.length - lind.length);
+          if (lind.length === 0) {
+            notes.push(`${name}: no Lindbergh entries found — non-Lindbergh VF entries belong in RetroArch Import.`);
+          }
+        } else if (/\.lrtl$/i.test(name)) {
+          skipped++;
+          notes.push(`${name}: .lrtl runtime logs are core-agnostic — import them via RetroArch Import.`);
+        } else if (/\.lindbergh$/i.test(name)) {
+          const parsed = parseLindberghFile(await file.text(), name);
+          replace("gamefile", name);
+          insert.run("gamefile", "", parsed.game ?? "", name, JSON.stringify(parsed));
+          imported++;
+        } else if (/\.ini$/i.test(name)) {
+          const parsed = parseLindberghIni(await file.text());
+          replace("ini", name);
+          insert.run("ini", "", "", name, JSON.stringify(parsed));
+          imported++;
+        } else {
+          skipped++;
+          notes.push(`${name}: not a Lindbergh file (.eeprom.bin, .sram.bin, .crd, .lpl, .lindbergh, .ini), skipped.`);
+        }
+      } catch (e) {
+        notes.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return json({ ok: true, imported, skipped, notes });
+  }
+  const lindDel = path.match(/^\/api\/lindbergh\/(\d+)$/);
+  if (lindDel && method === "DELETE") {
+    db.query("DELETE FROM lindbergh_records WHERE id = ?").run(Number(lindDel[1]));
     return json({ ok: true });
   }
 

@@ -57,6 +57,17 @@ function ensureCardColumns(db: Database): void {
   add("art_file", "art_file TEXT NOT NULL DEFAULT ''");
 }
 
+function ensureRetroarchColumns(db: Database): void {
+  const cols = new Set(
+    (db.query("PRAGMA table_info(retroarch_records)").all() as Array<{ name: string }>).map(
+      (c) => c.name,
+    ),
+  );
+  if (!cols.has("is_lindbergh")) {
+    db.exec("ALTER TABLE retroarch_records ADD COLUMN is_lindbergh INTEGER NOT NULL DEFAULT 0");
+  }
+}
+
 export function openDb(path: string): Database {
   const db = new Database(path);
   db.exec("PRAGMA journal_mode = WAL;");
@@ -130,6 +141,15 @@ export function openDb(path: string): Database {
       settings_json TEXT,
       log_summary TEXT
     );
+    CREATE TABLE IF NOT EXISTS lindbergh_records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL CHECK (kind IN ('eeprom','sram','card','gamefile','ini')),
+      dvp TEXT NOT NULL DEFAULT '',
+      game_label TEXT NOT NULL DEFAULT '',
+      file_name TEXT NOT NULL,
+      data_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS vfnet_cards (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       file_name TEXT NOT NULL,
@@ -163,6 +183,7 @@ export function openDb(path: string): Database {
   `);
   db.exec("PRAGMA foreign_keys = ON;");
   ensureCardColumns(db);
+  ensureRetroarchColumns(db);
   backfillTrackingNumbers(db);
   // Seed the default RA game list once.
   const count = db.query("SELECT COUNT(*) AS n FROM ra_games").get() as { n: number };

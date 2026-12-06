@@ -1,9 +1,9 @@
 # VF Card Manager
 
 A personal Virtua Fighter access card manager — one card per character, with
-a match log, RetroAchievements sync, RetroArch import, mr-finster recomp
-tracking, Flycast VF.Net sync, VFMania import, Cloudflare KV cloud save, and
-JSON export.
+a match log, RetroAchievements sync, RetroArch import, Sega Lindbergh
+(linuxloader core) import, mr-finster recomp tracking, Flycast VF.Net sync,
+VFMania import, Cloudflare KV cloud save, and JSON export.
 
 Bun + zero dependencies + SQLite. Single-page UI, no external CSS/JS CDNs,
 no fake or demo data — it starts empty.
@@ -85,6 +85,47 @@ defaults automatically on next start (seed backfill by game ID).
 Upload `.lpl` playlist files and `.lrtl` runtime logs. Virtua Fighter entries
 only — everything else is reported as skipped. Playtime and last played are
 imported; link a record to a card to count its playtime on that card.
+Entries from the `linuxloader` core (Sega Lindbergh) are tagged as such.
+
+### Sega Lindbergh (linuxloader core)
+
+Import Virtua Fighter 5 files from the RetroArch `linuxloader` core, verified
+against the loader's own source (lindbergh-loader/linuxloader) and the
+libretro docs:
+
+- **EEPROM** — `saves/linuxloader/DVP-XXXX.eeprom.bin` (RetroArch) or
+  `eeprom.bin` in the game folder (standalone loader). Decoded per the
+  loader's `eepromSettings.c`: region (Japan/USA/Export), serial, ETH0/ETH1
+  network settings, coin chute / service type, freeplay, and the VF5 cabinet
+  mode byte (0x1017, only when the file is over 0x1000 bytes). Every section
+  is CRC-checked (CRC32, poly 0xEDB88320, init 0xFFFFFFFF, no final XOR) and
+  its duplicate copy at +0x200 compared; a bad CRC is reported, never a
+  reason to refuse the import. The BACKUP section (0x0400, written by the
+  game) has no documented layout and is shown as raw hex.
+- **SRAM** — `saves/linuxloader/DVP-XXXX.sram.bin` or `sram.bin`. Board save
+  RAM, size defined by the game — stored as size + raw hex, contents
+  unmapped.
+- **Player card** — `Card_01.crd` / `Card_02.crd` (game folder or
+  `ID_CARDFOLDER`). Exactly 2048 bytes: a 56-byte VF5 header, then player
+  data in 8-byte blocks. The header is verified byte-for-byte; the header is
+  identical for every new card, so the card is registered by file name (like
+  the Flycast `.card` registry) and the data blocks are listed as raw hex,
+  never guessed.
+- **Playlist** — `Sega - Lindbergh.lpl`: Lindbergh entries (core path
+  containing `linuxloader`, or db name `Sega - Lindbergh.lpl`) are imported
+  as RetroArch records with the Lindbergh tag; `.lrtl` runtime logs are
+  core-agnostic and go through RetroArch Import.
+- **Game files** — `.lindbergh` text files (hold the program path; the game
+  is identified from the folder/ELF name: vf5, vf5r, vf5fs) and
+  `linuxloader.ini` (non-default `EEPROM_PATH` / `SRAM_PATH` /
+  `CARDFILE_01` / `CARDFILE_02` / `ID_CARDFOLDER`).
+
+Games are identified by DVP code: VF5 DVP-0008, Rev A DVP-0008A, Rev B
+DVP-0008B, Rev E DVP-0008E, Export DVP-0043, Final Showdown Rev A DVP-5019A,
+FS Rev B DVP-5020, VF5 R DVP-5004, R Rev D DVP-5004D, R Rev G DVP-5004G.
+Other Lindbergh DVPs are reported as non-VF and not stored. The core has no
+save states and no memory monitoring, so there is no RetroAchievements
+support for Lindbergh and none is wired in.
 
 ### mr-finster recomps
 
@@ -166,6 +207,9 @@ losses, win rate.
 - VF.Net sync needs a card registered on vfnet.flyca.st first (upload the
   `.card` there once). This app never parses `.card` contents.
 - VFMania has no W/L record.
+- Lindbergh SRAM and .crd player-data blocks are unmapped — shown raw, never
+  guessed. The linuxloader core has no save states or RetroAchievements
+  support.
 - Cloud push/pull was not verified against a live Cloudflare account in the
   lab (egress blocked) — the first real sync is yours to verify.
 
@@ -181,7 +225,11 @@ samples of the salveX page in both locales (`tests/fixtures/`), the vfnet
 player-page parser against the real template anchors, the KV key/payload
 shape, the RetroArch/recomp parsers, tracking-number assignment / non-reuse /
 backfill ordering, and GIF/WebP/PNG animation detection plus upload and
-cloud-image validation against hand-built fixtures.
+cloud-image validation against hand-built fixtures. The Lindbergh tests build
+synthetic EEPROM buffers with correct CRCs (anchored by the loader's
+no-final-XOR CRC32 vector) plus bad-CRC, short-file and cabinet-mode cases,
+a synthetic 2048-byte .crd with the VF5 header, and synthetic .lpl /
+.lindbergh / linuxloader.ini inputs.
 
 ## Files
 
@@ -191,7 +239,8 @@ cloud-image validation against hand-built fixtures.
 - `src/vanilla.ts` — VanillaAccessCode port
 - `src/vfmania.ts` — VFMania profile parser
 - `src/vfnet.ts` — vfnet player-page parser
-- `src/retroarch.ts` — `.lpl` / `.lrtl` parsers
+- `src/retroarch.ts` — `.lpl` / `.lrtl` parsers (Lindbergh entries tagged)
+- `src/lindbergh.ts` — linuxloader EEPROM / SRAM / .crd / .lindbergh / linuxloader.ini decoders
 - `src/recomp.ts` — `settings.ini` / `log.txt` parsers
 - `src/ra.ts` — RetroAchievements API client
 - `src/cloudflare.ts` — Workers KV client (direct + Worker) + Worker snippet
