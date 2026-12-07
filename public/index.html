@@ -5,96 +5,196 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VF Card Manager</title>
 <style>
-  :root { --red: #c0392b; --ink: #1c1c1e; --muted: #6b6b70; --line: #e3e3e6; --bg: #fafafa; --card: #fff; --green: #1e7d32; }
+  :root {
+    --bg: #dfe7f2; --surface: #f4f7fc; --surface-alt: #e6edf7; --text: #0b1526; --dim: #4d6076;
+    --border: #b9c9dd; --accent: #0284c7; --gold: #b45309; --loss: #dc2626; --radius: 6px;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --win: #1d7a3a; --winbtn: #1d7a3a; --lossbtn: #a02c26; --winnum: #7ee787; --lossnum: #f0564f; --streak: #f5b83d;
+    --ok: #1d7a3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #070b14; --surface: #0d1524; --surface-alt: #111c31; --text: #e8f1fb; --dim: #8fa6c4;
+      --border: #1e2c44; --accent: #22d3ee; --gold: #f5b83d; --loss: #f0564f;
+      --ok: #7ee787;
+    }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--ink); background: var(--bg); }
-  header { background: var(--ink); color: #fff; padding: 18px 20px; }
-  header h1 { margin: 0; font-size: 20px; letter-spacing: .04em; }
-  header p { margin: 4px 0 0; color: #bbb; font-size: 13px; }
-  main { max-width: 980px; margin: 0 auto; padding: 20px; }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 18px; }
-  h2 { margin: 0 0 4px; font-size: 17px; }
-  .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
-  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; }
-  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
-  input, select, textarea { font: inherit; color: var(--ink); padding: 7px 9px; border: 1px solid #cfcfd4; border-radius: 6px; background: #fff; min-width: 0; }
-  input[type="color"] { padding: 2px; width: 44px; height: 34px; }
-  button { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; }
-  button.secondary { background: #fff; color: var(--ink); border-color: #cfcfd4; }
-  button.danger { background: #fff; color: var(--red); border-color: var(--red); }
-  button:disabled { opacity: .5; cursor: default; }
-  button.armed { background: var(--red); border-color: var(--red); color: #fff; }
-  .msg { font-size: 13px; margin: 8px 0 0; min-height: 1.2em; }
-  .msg.ok { color: var(--green); }
-  .msg.err { color: var(--red); }
-  .empty { color: var(--muted); font-size: 13px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-  .vfcard { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
-  .vfcard .stripe { height: 6px; }
-  .vfcard .body { padding: 12px 14px; }
-  .vfcard .label { font-size: 10px; letter-spacing: .18em; color: var(--muted); text-transform: uppercase; }
-  .vfcard h3 { margin: 2px 0 0; font-size: 19px; }
-  .vfcard .ring { color: var(--muted); font-size: 13px; }
-  .vfcard .rank { margin-top: 8px; font-weight: 600; }
-  .vfcard .title { color: var(--muted); font-size: 13px; }
-  .vfcard .stats { margin-top: 8px; font-variant-numeric: tabular-nums; }
-  .vfcard .notes { margin-top: 8px; font-size: 13px; white-space: pre-wrap; color: #444; }
-  .vfcard .actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
-  .vfcard .actions button { padding: 4px 9px; font-size: 13px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; }
-  .bar { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; min-width: 90px; }
-  .bar > div { height: 100%; background: var(--red); }
-  details { margin-top: 10px; }
-  details summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-  pre { background: #f4f4f6; border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; font-size: 12px; }
-  code { font-size: 12px; }
-  .profile { font-size: 13px; }
-  footer { color: var(--muted); font-size: 12px; padding: 0 20px 30px; max-width: 980px; margin: 0 auto; }
+  body { margin: 0; font: 16px/1.5 var(--mono); color: var(--text); background: var(--bg); }
+  a { color: var(--accent); text-decoration: underline; }
+  main { max-width: 768px; width: 100%; margin: 0 auto; padding: 16px 16px 40px; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-top: 24px; }
+  main > section:first-of-type { margin-top: 0; }
+  section.cloud { border: 2px solid var(--accent); }
+  h2 { margin: 0 0 4px; font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+  h2.ds-head { font-size: 14px; font-weight: 900; letter-spacing: .25em; color: var(--text); margin-top: 32px; margin-bottom: 12px; }
+  h3 { font-family: var(--mono); font-size: 14px; font-weight: 700; margin: 14px 0 4px; }
+  .ds-grid { display: grid; gap: 16px; }
+  .ds-grid > section { margin-top: 0; }
+  @media (min-width: 1024px) { .ds-grid { grid-template-columns: 1fr 1fr; } }
+  .agg { display: flex; flex-wrap: wrap; column-gap: 20px; row-gap: 4px; margin-bottom: 16px; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .agg strong { color: var(--text); font-weight: 700; }
+  .sub { color: var(--dim); font-size: 12px; margin: 0 0 12px; line-height: 1.625; }
+  .msg { font-size: 12px; margin: 8px 0 0; min-height: 1.2em; }
+  .msg.ok { color: var(--ok); }
+  .msg.err { color: var(--loss); }
+  .empty { color: var(--dim); font-size: 12px; }
+  .profile { font-size: 12px; line-height: 1.625; }
+  footer { color: var(--dim); font-size: 12px; padding: 0 16px 30px; max-width: 768px; margin: 0 auto; line-height: 1.625; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .track { font-size: 11px; letter-spacing: .08em; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .avatar { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; background: #eee; flex: none; }
-  .monogram { width: 52px; height: 52px; border-radius: 50%; background: #eee; color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; flex: none; }
-  .cardhead { display: flex; gap: 10px; align-items: center; }
-  .cardart { background-size: cover; background-position: center; }
-  .imgrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
-  .imgrow input[type="file"] { max-width: 190px; padding: 3px; font-size: 12px; }
-  .imgrow button { padding: 3px 8px; font-size: 12px; }
+  code { font-size: 12px; }
+  pre { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 8px; overflow: auto; font-family: var(--mono); font-size: 11px; line-height: 1.625; margin: 4px 0 0; }
+  pre.hex { max-height: 192px; }
+  details { margin-top: 10px; }
+  details summary { cursor: pointer; font-size: 12px; color: var(--dim); }
+  /* forms */
+  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; }
+  label, .field { display: flex; flex-direction: column; gap: 4px; font-family: var(--mono); font-size: 12px; color: var(--dim); text-transform: uppercase; flex: 1 1 160px; min-width: 0; }
+  .flabel { font-family: var(--mono); font-size: 12px; color: var(--dim); text-transform: uppercase; }
+  input, select, textarea { font-family: var(--mono); font-size: 14px; color: var(--text); padding: 8px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); min-width: 0; width: 100%; min-height: 32px; }
+  input[type="file"] { padding: 4px; font-size: 12px; }
+  button { font-family: var(--mono); font-size: 14px; font-weight: 700; padding: 8px 16px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; min-height: 32px; }
+  button.small { padding: 6px 12px; font-size: 12px; }
+  button.secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+  button.danger { background: var(--surface); color: var(--loss); border-color: var(--loss); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.armed { background: var(--loss); border-color: var(--loss); color: #fff; }
+  /* accent colour swatches (six hosted card colours) */
+  .swatches { display: flex; gap: 6px; padding-top: 2px; }
+  .swatches input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .swatch { width: 32px; height: 32px; border-radius: 2px; border: 2px solid transparent; cursor: pointer; flex: none; padding: 0; }
+  .swatches input:checked + .swatch { border-color: var(--text); }
+  /* view toggle tabs */
+  .viewtoggle { display: flex; gap: 6px; margin-bottom: 10px; align-items: center; }
+  .viewtoggle button { border-radius: 4px; padding: 6px 12px; font-family: var(--mono); font-size: 12px; font-weight: 700; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+  .viewtoggle button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* generic small tables (raw dumps, section detail) */
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--dim); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  .bar { height: 6px; background: var(--surface-alt); border-radius: 999px; overflow: hidden; min-width: 90px; }
+  .bar > div { height: 100%; background: var(--accent); }
+  /* definition lists */
+  .deflist { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 4px; margin: 8px 0; font-size: 12px; }
+  .deflist dt { color: var(--dim); }
+  .deflist dd { margin: 0; word-break: break-word; }
+  /* lists (match log, RA games, RetroArch records, unlocks) */
+  .list { list-style: none; margin: 8px 0 0; padding: 0; }
+  .list > li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .list > li:last-child { border-bottom: 0; }
+  .wl-badge { width: 40px; flex: none; text-align: center; border-radius: 2px; padding: 2px 6px; font-family: var(--mono); font-size: 12px; font-weight: 700; color: #fff; background: var(--winbtn); }
+  .wl-badge.loss { background: var(--lossbtn); }
+  .list-main { flex: 1; min-width: 0; }
+  .list-sub { color: var(--dim); font-size: 11px; }
+  .list-del { color: var(--dim); background: none; border: 0; padding: 2px 6px; font-size: 12px; min-height: 0; }
+  /* mini profile cards + stat grids (Flycast / VFMania) */
+  .mini { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-alt); padding: 12px; margin-top: 10px; }
+  .statgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+  .statgrid.two { grid-template-columns: repeat(2, 1fr); }
+  .stat { background: var(--bg); border-radius: 2px; padding: 6px 4px; text-align: center; }
+  .stat-v { font-size: 16px; font-weight: 900; }
+  .stat-l { font-size: 10px; letter-spacing: .15em; color: var(--dim); text-transform: uppercase; }
+  /* access card — fixed dark navy palette in both themes */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+  .acard { position: relative; overflow: hidden; border-radius: var(--radius); border: 2px solid var(--card, #22d3ee); color: #e8f1fb; box-shadow: 0 18px 40px rgba(0,0,0,.45); background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px), linear-gradient(135deg, #0a1220 0%, #101f38 55%, #0a1424 100%); }
+  .acard-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .acard-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.55), rgba(0,0,0,.35) 50%, rgba(0,0,0,.75)); display: none; }
+  .acard.has-art .acard-shade { display: block; }
+  .acard-inner { position: relative; padding: 20px; }
+  .acard-top { display: flex; align-items: center; gap: 8px; }
+  .acard-eyebrow { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .3em; color: #c8d8ee; }
+  .acard-no { margin-left: auto; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.25); border-radius: 4px; padding: 2px 6px; font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .1em; color: #fff; white-space: nowrap; }
+  .acard-chip { width: 32px; height: 14px; border-radius: 2px; background: var(--card, #22d3ee); flex: none; }
+  .acard-head { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
+  .acard-avatar { width: 80px; height: 80px; border-radius: 2px; border: 2px solid var(--card, #22d3ee); object-fit: cover; flex: none; background: rgba(0,0,0,.35); }
+  .acard-monogram { width: 80px; height: 80px; border-radius: 2px; border: 2px solid var(--card, #22d3ee); background: rgba(0,0,0,.35); color: #e8f1fb; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 30px; font-weight: 900; flex: none; }
+  .acard-ring { font-family: var(--sans); font-size: 24px; font-weight: 900; letter-spacing: .025em; line-height: 1.2; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+  .acard-char { font-size: 14px; color: #d6e4f5; margin-top: 2px; }
+  .acard-rank { display: inline-block; background: var(--card, #22d3ee); color: #071018; font-family: var(--mono); font-size: 14px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; border-radius: 2px; padding: 2px 8px; margin-top: 6px; }
+  .acard-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
+  .tile { background: rgba(0,0,0,.45); border-radius: 2px; padding: 8px 4px; text-align: center; backdrop-filter: blur(2px); }
+  .tile-v { font-size: 20px; font-weight: 900; line-height: 1.2; }
+  .tile-v.win { color: var(--winnum); }
+  .tile-v.loss { color: var(--lossnum); }
+  .tile-v.streak { color: var(--streak); }
+  .tile-l { font-size: 10px; letter-spacing: .2em; color: #b9cfe8; margin-top: 2px; }
+  .acard-bar { height: 6px; border-radius: 999px; background: rgba(0,0,0,.5); overflow: hidden; margin-top: 8px; }
+  .acard-bar > div { height: 100%; background: var(--card, #22d3ee); }
+  .acard-playtime { font-size: 11px; color: #9db4d0; margin-top: 8px; letter-spacing: .05em; }
+  .acard-profile { background: rgba(0,0,0,.4); border-radius: 2px; padding: 8px 12px; font-size: 12px; color: #e6eefb; margin-top: 12px; }
+  .acard-notes { font-size: 12px; color: #d6e4f5; margin-top: 8px; white-space: pre-wrap; line-height: 1.625; }
+  .acard-winloss { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+  .acard-winloss button { border-radius: 4px; padding: 12px 16px; font-family: var(--mono); font-size: 18px; font-weight: 900; color: #fff; border: 0; }
+  .acard-winloss button[data-win] { background: #1d7a3a; }
+  .acard-winloss button[data-loss] { background: #a02c26; }
+  .acard-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .acard-actions button { padding: 6px 12px; font-size: 12px; }
+  .imgrow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: #c8d8ee; }
+  .imgrow input[type="file"] { max-width: 190px; padding: 3px; font-size: 12px; width: auto; min-height: 0; }
+  .imgrow button { padding: 3px 8px; font-size: 12px; min-height: 0; }
   .imgrow img.thumb { width: 34px; height: 34px; object-fit: cover; border-radius: 4px; }
-  .viewtoggle { display: flex; gap: 6px; margin-bottom: 10px; }
-  .viewtoggle button.active { background: var(--ink); color: #fff; }
+  .acard-foot { font-family: var(--mono); font-size: 10px; letter-spacing: .18em; color: #9db4d0; margin-top: 16px; }
+  /* baseball card — fixed palettes in both themes: navy front, cream back */
   .bbwrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
-  .bbcard { width: 300px; height: 420px; margin: 0 auto; perspective: 1200px; cursor: default; }
+  .bbcard { width: 100%; max-width: 360px; aspect-ratio: 5 / 7; margin: 0 auto; perspective: 1200px; }
   .bbcard .inner { position: relative; width: 100%; height: 100%; transition: transform .5s; transform-style: preserve-3d; }
   .bbcard.flipped .inner { transform: rotateY(180deg); }
-  .bbface { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 12px; overflow: hidden; border: 1px solid #d8d8de; background: #fff; display: flex; flex-direction: column; }
-  .bbface.back { transform: rotateY(180deg); background: #f6f2e9; }
-  .bbart { flex: 1; background-size: cover; background-position: center; background-color: #e8e8ec; position: relative; }
-  .bbart .bbavatar { position: absolute; left: 12px; bottom: 12px; width: 64px; height: 64px; border-radius: 50%; border: 3px solid #fff; object-fit: cover; background: #eee; }
-  .bbart .bbavatar.mono { display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700; color: var(--muted); }
-  .bbplate { background: var(--ink); color: #fff; padding: 10px 14px; }
-  .bbplate .bbname { font-size: 19px; font-weight: 700; letter-spacing: .02em; }
-  .bbplate .bbchar { font-size: 13px; color: #ccc; }
-  .bbstrip { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; font-size: 13px; border-top: 1px solid var(--line); background: #fff; font-variant-numeric: tabular-nums; }
-  .bbstrip .bbrank { font-weight: 700; }
-  .bbback { padding: 16px; font-size: 13px; }
-  .bbback h4 { margin: 0 0 2px; font-size: 15px; }
-  .bbback .bbtrack { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-  .bbback table { margin: 6px 0 10px; }
-  .bbback .bbnotes { white-space: pre-wrap; color: #444; margin: 8px 0; }
-  .bbback .bbfoot { margin-top: auto; text-align: center; }
-  .bbback .bbfoot svg { display: block; margin: 0 auto; }
-  .bbback .bbfoot .bbnum { font-size: 12px; letter-spacing: .14em; margin-top: 2px; }
+  .bbface { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .bbface.back { transform: rotateY(180deg); }
+  .bbface.front { border: 3px solid var(--card, #22d3ee); background: #0a1220; color: #fff; box-shadow: 0 24px 50px rgba(0,0,0,.5); }
+  .bbface.front::before { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 0%, var(--card-glow, rgba(34,211,238,.2)), transparent 55%), repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 1px, transparent 1px 8px), linear-gradient(160deg, #101f38, #0a1220 60%, #060b16); }
+  .bb-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .bb-shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.6), transparent 45%, rgba(0,0,0,.85)); }
+  .bbf-inner { position: relative; display: flex; flex-direction: column; height: 100%; padding: 16px; }
+  .bbf-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .bbf-title { font-family: var(--mono); font-size: 10px; font-weight: 900; letter-spacing: .28em; color: rgba(255,255,255,.9); }
+  .bbf-no { background: #fff; color: #000; border-radius: 999px; padding: 2px 8px; font-family: var(--mono); font-size: 10px; font-weight: 900; letter-spacing: .1em; white-space: nowrap; }
+  .bbf-sub { font-family: var(--mono); font-size: 10px; letter-spacing: .2em; color: rgba(255,255,255,.7); margin-top: 6px; }
+  .bbf-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; min-height: 0; }
+  .bbf-avatar { width: 112px; height: 112px; border-radius: 50%; border: 4px solid var(--card, #22d3ee); object-fit: cover; box-shadow: 0 10px 24px rgba(0,0,0,.5); background: rgba(0,0,0,.5); }
+  .bbf-monogram { width: 112px; height: 112px; border-radius: 50%; border: 4px solid var(--card, #22d3ee); background: rgba(0,0,0,.5); color: #fff; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 36px; font-weight: 900; box-shadow: 0 10px 24px rgba(0,0,0,.5); }
+  .bbf-ring { font-family: var(--sans); font-size: 28px; line-height: 32px; font-weight: 900; letter-spacing: .025em; text-shadow: 0 4px 16px rgba(0,0,0,.7); }
+  .bbf-char { font-size: 14px; color: rgba(255,255,255,.85); }
+  .bbf-rank { background: var(--card, #22d3ee); color: #071018; font-family: var(--mono); font-size: 14px; font-weight: 900; letter-spacing: .2em; text-transform: uppercase; border-radius: 2px; padding: 4px 12px; margin-top: 4px; }
+  .bbf-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .bbf-tiles .tile { background: rgba(0,0,0,.55); border-radius: 6px; padding: 8px 4px; }
+  .bbf-tiles .tile-v { font-size: 18px; }
+  .bbf-tiles .tile-l { font-size: 9px; letter-spacing: .18em; color: rgba(255,255,255,.7); }
+  .bbf-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-family: var(--mono); font-size: 9px; letter-spacing: .18em; color: rgba(255,255,255,.6); }
+  .bbf-foot b { color: var(--card, #22d3ee); font-weight: 900; }
+  .bbcap { max-width: 360px; margin: 8px auto 0; text-align: center; font-family: var(--mono); font-size: 11px; color: var(--dim); }
+  .bbface.back { border: 3px solid var(--card, #22d3ee); background: #f7f3e8; color: #1a2332; box-shadow: 0 24px 50px rgba(0,0,0,.35); }
+  .bbb-inner { display: flex; flex-direction: column; height: 100%; padding: 16px; font-family: var(--mono); }
+  .bbb-head { display: flex; justify-content: space-between; gap: 8px; border-bottom: 2px solid #1a2332; padding-bottom: 8px; }
+  .bbb-name { font-family: var(--sans); font-size: 18px; line-height: 20px; font-weight: 900; letter-spacing: .025em; }
+  .bbb-sub { font-size: 11px; color: #4d6076; margin-top: 2px; }
+  .bbb-no { text-align: right; flex: none; }
+  .bbb-no-l { font-size: 10px; font-weight: 900; letter-spacing: .2em; color: #4d6076; }
+  .bbb-track { font-size: 16px; line-height: 20px; font-weight: 900; }
+  .bbb-sec { font-size: 10px; font-weight: 700; letter-spacing: .2em; color: #4d6076; margin-top: 12px; }
+  table.career { font-size: 11px; margin-top: 4px; }
+  table.career th, table.career td { border-bottom: 1px solid rgba(26,35,50,.1); padding: 4px 8px 4px 0; color: #1a2332; }
+  table.career thead th { border-top: 1px solid rgba(26,35,50,.3); border-bottom: 1px solid rgba(26,35,50,.3); color: #4d6076; font-size: 10px; }
+  table.career th:nth-child(n+2), table.career td:nth-child(n+2) { text-align: right; }
+  table.career td.src { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  table.career tr.total td { border-bottom: 1px solid rgba(26,35,50,.2); font-weight: 900; }
+  .bbb-notes { font-size: 11px; line-height: 1.625; margin: 4px 0 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .bbb-profile { list-style: none; margin: 4px 0 0; padding: 0; font-size: 11px; line-height: 1.625; }
+  .bbb-profile li { padding: 1px 0; }
+  .bbb-profile .bbb-quote { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-style: italic; }
+  .bbb-foot { margin-top: auto; border-top: 1px solid rgba(26,35,50,.25); padding-top: 8px; }
+  .bbb-issued { font-size: 9px; color: #4d6076; }
+  .bbb-barcode { display: flex; height: 32px; gap: 2px; align-items: stretch; margin-top: 6px; }
+  .bbb-barcode i { background: #1a2332; display: block; }
+  .bbb-barcode-label { font-size: 9px; font-weight: 700; letter-spacing: .3em; text-align: center; margin-top: 2px; }
+  .bbb-bottom { text-align: center; font-size: 8px; letter-spacing: .25em; color: #4d6076; margin-top: 8px; }
   .bbflip { margin: 8px auto 0; display: block; }
 </style>
 </head>
 <body>
-<header>
-  <h1>VF Card Manager</h1>
-  <p>Personal Virtua Fighter access cards — match log, RetroAchievements, RetroArch, Flycast VF.Net, VFMania, Cloudflare cloud save.</p>
-</header>
 <main>
+  <div id="agg-strip" class="agg"></div>
   <section id="cards-section">
     <h2>Personal VF Access Cards</h2>
     <p class="sub">One card per character. Rank follows the Kyu/Dan ladder; after Master, pick a title from the tree your win rate puts you in. Each card has a serial number (VF-0001, VF-0002, …) assigned when it is created.</p>
@@ -110,7 +210,14 @@
       <label>Ring name <input name="ringName" placeholder="e.g. salveX"></label>
       <label>Rank <select name="rank" id="rank-select"></select></label>
       <label>Title <select name="title" id="title-select"></select></label>
-      <label>Accent <input type="color" name="accent" value="#c0392b"></label>
+      <div class="field"><span class="flabel">Accent</span><span class="swatches">
+        <input type="radio" name="accent" value="#22d3ee" id="acc-0" checked><label class="swatch" for="acc-0" style="background:#22d3ee"></label>
+        <input type="radio" name="accent" value="#f5b83d" id="acc-1"><label class="swatch" for="acc-1" style="background:#f5b83d"></label>
+        <input type="radio" name="accent" value="#f0564f" id="acc-2"><label class="swatch" for="acc-2" style="background:#f0564f"></label>
+        <input type="radio" name="accent" value="#a3e635" id="acc-3"><label class="swatch" for="acc-3" style="background:#a3e635"></label>
+        <input type="radio" name="accent" value="#e879f9" id="acc-4"><label class="swatch" for="acc-4" style="background:#e879f9"></label>
+        <input type="radio" name="accent" value="#f8fafc" id="acc-5"><label class="swatch" for="acc-5" style="background:#f8fafc"></label>
+      </span></div>
       <label>Notes <input name="notes" placeholder="main, style, goals…"></label>
       <label>🌍 Country <input name="country" placeholder="e.g. USA"></label>
       <label>🍜 Favorite food <input name="favoriteFood" placeholder="e.g. ramen"></label>
@@ -142,7 +249,7 @@
       <button type="submit">Log match</button>
     </form>
     <p class="msg" id="match-msg"></p>
-    <table id="match-table"><thead><tr><th>When</th><th>Card</th><th>Result</th><th>Source</th><th>Opponent</th><th></th></tr></thead><tbody></tbody></table>
+    <ul id="match-list" class="list"></ul>
     <p class="empty" id="match-empty" hidden>No matches logged yet.</p>
   </section>
 
@@ -157,7 +264,7 @@
     </form>
     <p class="msg" id="ra-msg"></p>
     <div id="ra-summary"></div>
-    <table id="ra-table"><thead><tr><th>Game</th><th>Progress</th><th>Hardcore</th><th>Points</th><th></th></tr></thead><tbody></tbody></table>
+    <ul id="ra-list" class="list"></ul>
     <p class="empty" id="ra-empty">No RA games yet — sync after saving your key, or add a game below.</p>
     <form id="ra-game-form">
       <label>Game ID <input name="raGameId" type="number" required placeholder="e.g. 14304"></label>
@@ -179,6 +286,8 @@
     <div id="ra-unlocks"></div>
   </section>
 
+  <h2 class="ds-head">Data Sources</h2>
+  <div class="ds-grid">
   <section>
     <h2>RetroArch Import</h2>
     <p class="sub">Upload <code>.lpl</code> playlist files and <code>.lrtl</code> runtime logs. Virtua Fighter entries only — everything else is skipped. Playtime and last played are imported; link a record to a card to count its playtime on that card.</p>
@@ -187,7 +296,7 @@
       <button type="submit">Import</button>
     </form>
     <p class="msg" id="retro-msg"></p>
-    <table id="retro-table"><thead><tr><th>Game</th><th>Core</th><th>Playtime</th><th>Last played</th><th>Source file</th><th>Card</th><th></th></tr></thead><tbody></tbody></table>
+    <ul id="retro-list" class="list"></ul>
     <p class="empty" id="retro-empty" hidden>No RetroArch records yet.</p>
   </section>
 
@@ -253,8 +362,9 @@
     <div id="vfmania"></div>
     <p class="empty" id="vfmania-empty" hidden>No VFMania profiles linked yet.</p>
   </section>
+  </div>
 
-  <section>
+  <section class="cloud">
     <h2>Cloud Save (Cloudflare Workers KV)</h2>
     <p class="sub">One key (<code id="cloud-key"></code>) holding all cards + match log as JSON. Free tier: 100k reads/day, 1k writes/day, 1GB storage, 25 MiB max value, 1 write/sec per key. Credentials are stored locally only and never shown again. A push also carries scaled-down copies of your card pictures — avatar up to 256px, card art up to 640px — so a pull on another device restores the artwork. Animated GIFs (and animated WebP) stay animated through the save; stills travel as small JPEGs. Full-resolution originals stay on the device that uploaded them, and older cloud saves without pictures still restore fine.</p>
     <form id="cloud-form">
@@ -310,33 +420,34 @@ function fmtPlaytime(sec) {
   if (m > 0) return m + "m " + s + "s";
   return s + "s";
 }
-function statsLine(s) {
-  const rate = s.winRate === null ? "—" : s.winRate.toFixed(1) + "%";
-  const streak = s.streak.type === "none" ? "no streak" : (s.streak.type === "win" ? "W" : "L") + s.streak.count;
-  return s.wins + "–" + s.losses + " · " + rate + " · " + streak;
-}
-
 function formatAvg(wins, total) {
   if (!total) return "—";
   const avg = wins / total;
   if (avg >= 1) return "1.000";
   return avg.toFixed(3).replace(/^0/, "");
 }
-function barcodeSVG(text) {
-  // Deterministic bars from the tracking number: 5 bars per character,
-  // widths from the character code's bits. Decorative, not a real symbology.
-  let bars = "";
-  let x = 0;
-  for (const ch of String(text)) {
+function rgba(hex, alpha) {
+  const h = String(hex || "").replace("#", "");
+  const v = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  const n = parseInt(v.length === 6 ? v : "22d3ee", 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+function formatIssued(iso) {
+  const d = new Date(String(iso || "").slice(0, 10) + "T00:00:00Z");
+  if (isNaN(d)) return "—";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).toUpperCase();
+}
+function barcodeBars(text) {
+  // Decorative bars: 5 per tracking-label character (widths 1-3px from the
+  // character code) plus 14 extra bars. Not a real symbology.
+  const s = String(text || "");
+  const bars = [];
+  for (const ch of s) {
     const code = ch.charCodeAt(0);
-    for (let i = 0; i < 5; i++) {
-      const w = ((code >> i) & 1) ? 4 : 2;
-      bars += `<rect x="${x}" y="0" width="${w}" height="40" fill="#1c1c1e"/>`;
-      x += w + 2;
-    }
-    x += 3;
+    for (let i = 0; i < 5; i++) bars.push(((code >> i) & 3) % 3 + 1);
   }
-  return `<svg width="${x}" height="40" viewBox="0 0 ${x} 40" role="img" aria-label="barcode ${esc(text)}">${bars}</svg>`;
+  for (let i = 0; i < 14; i++) bars.push(((s.charCodeAt(i % Math.max(1, s.length)) || 65) + i) % 3 + 1);
+  return `<div class="bbb-barcode" role="img" aria-label="barcode ${esc(text)}">${bars.map((w) => `<i style="width:${w}px"></i>`).join("")}</div>`;
 }
 function recordBySource(cardId) {
   const rows = {};
@@ -360,57 +471,67 @@ function profileLine(c) {
 function bbCardHtml(c) {
   const s = c.stats;
   const bySource = recordBySource(c.id);
-  const sourceRows = Object.entries(bySource).map(([src, r]) =>
-    `<tr><td>${esc(src)}</td><td>${r.win}–${r.loss}</td><td>${formatAvg(r.win, r.win + r.loss)}</td></tr>`).join("");
-  const issued = String(c.created_at || "").slice(0, 10) || "—";
+  const sourceEntries = Object.entries(bySource).slice(0, 5);
+  const sourceRows = sourceEntries.map(([src, r]) =>
+    `<tr><td class="src">${esc(src)}</td><td>${r.win}</td><td>${r.loss}</td><td>${formatAvg(r.win, r.win + r.loss)}</td></tr>`).join("");
   const flipped = FLIPPED.has(c.id) ? " flipped" : "";
-  const profileRows = [
+  const profileItems = [
     ["🌍 Country", c.country],
     ["🍜 Favorite food", c.favorite_food],
     ["✨ Astrological sign", c.astro_sign],
     ["🎨 Hobby", c.hobby],
-  ].filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("");
+  ].filter(([, v]) => v);
+  const cardStyle = `--card:${esc(c.accent || "#22d3ee")}; --card-glow:${esc(rgba(c.accent, 0.2))}`;
   return `<div>
     <div class="bbcard${flipped}" data-bbcard="${c.id}">
       <div class="inner">
-        <div class="bbface">
-          <div class="bbart" ${c.artUrl ? `style="background-image:url(${esc(c.artUrl)})"` : ""}>
-            ${c.avatarUrl ? `<img class="bbavatar" src="${esc(c.avatarUrl)}" alt="">` : `<div class="bbavatar mono">${esc((c.character || "?")[0])}</div>`}
-          </div>
-          <div class="bbplate">
-            <div class="bbname">${esc(c.ring_name || c.character)}</div>
-            <div class="bbchar">${esc(c.character)}${c.ring_name ? " · " + esc(c.ring_name) : ""}</div>
-          </div>
-          <div class="bbstrip">
-            <span class="bbrank">${esc(c.rank)}${c.title ? " · " + esc(c.title) : ""}</span>
-            <span>${s.wins}–${s.losses} · ${formatAvg(s.wins, s.total)}</span>
-            <span class="track">${esc(c.tracking_number || "")}</span>
-          </div>
-          ${profileLine(c) || c.quote ? `<div class="bbstrip" style="border-top:1px solid var(--line); display:block">
-            ${profileLine(c) ? `<div>${esc(profileLine(c))}</div>` : ""}
-            ${c.quote ? `<div style="color:var(--muted); font-style:italic">“${esc(c.quote)}”</div>` : ""}
-          </div>` : ""}
-        </div>
-        <div class="bbface back">
-          <div class="bbback" style="display:flex; flex-direction:column; height:100%">
-            <h4>${esc(c.ring_name || c.character)}</h4>
-            <div class="bbtrack">${esc(c.tracking_number || "")} · issued ${esc(issued)} · ${esc(c.character)}</div>
-            ${profileRows ? `<table><tbody>${profileRows}</tbody></table>` : ""}
-            ${c.quote ? `<div class="bbnotes" style="font-style:italic">“${esc(c.quote)}”</div>` : ""}
-            <table><thead><tr><th>Source</th><th>W–L</th><th>Avg</th></tr></thead><tbody>
-              ${sourceRows || `<tr><td colspan="3">No matches logged yet.</td></tr>`}
-              <tr><td><b>Career</b></td><td><b>${s.wins}–${s.losses}</b></td><td><b>${formatAvg(s.wins, s.total)}</b></td></tr>
-            </tbody></table>
-            ${c.notes ? `<div class="bbnotes">${esc(c.notes)}</div>` : ""}
-            <div class="bbfoot">
-              ${barcodeSVG(c.tracking_number || "")}
-              <div class="bbnum">${esc(c.tracking_number || "")}</div>
+        <div class="bbface front" style="${cardStyle}">
+          ${c.artUrl ? `<img class="bb-art" src="${esc(c.artUrl)}" alt=""><div class="bb-shade"></div>` : ""}
+          <div class="bbf-inner">
+            <div class="bbf-head"><span class="bbf-title">VIRTUA FIGHTER</span><span class="bbf-no">No. ${esc(c.tracking_number || "")}</span></div>
+            <div class="bbf-sub">PERSONAL VF ACCESS CARD · COLLECTOR SERIES</div>
+            <div class="bbf-mid">
+              ${c.avatarUrl ? `<img class="bbf-avatar" src="${esc(c.avatarUrl)}" alt="">` : `<div class="bbf-monogram">${esc((c.character || "?")[0])}</div>`}
+              <div class="bbf-ring">${esc(c.ring_name || c.character)}</div>
+              <div class="bbf-char">${esc(c.character)}</div>
+              <div class="bbf-rank">${esc(c.rank)}${c.title ? " · " + esc(c.title) : ""}</div>
             </div>
+            <div class="bbf-tiles">
+              <div class="tile"><div class="tile-v win">${s.wins}</div><div class="tile-l">WINS</div></div>
+              <div class="tile"><div class="tile-v loss">${s.losses}</div><div class="tile-l">LOSSES</div></div>
+              <div class="tile"><div class="tile-v">${formatAvg(s.wins, s.total)}</div><div class="tile-l">PCT</div></div>
+            </div>
+            <div class="bbf-foot"><span>2.5 x 3.5 STANDARD SIZE</span><span>◆ <b>${esc(c.tracking_number || "")}</b></span></div>
+          </div>
+        </div>
+        <div class="bbface back" style="${cardStyle}">
+          <div class="bbb-inner">
+            <div class="bbb-head">
+              <div><div class="bbb-name">${esc(c.ring_name || c.character)}</div><div class="bbb-sub">${esc(c.character)} · ${esc(c.rank)}${c.title ? " · " + esc(c.title) : ""}</div></div>
+              <div class="bbb-no"><div class="bbb-no-l">CARD No.</div><div class="bbb-track">${esc(c.tracking_number || "")}</div></div>
+            </div>
+            <div class="bbb-sec">CAREER RECORD</div>
+            <table class="career"><thead><tr><th>Source</th><th>W</th><th>L</th><th>PCT</th></tr></thead><tbody>
+              ${sourceRows || `<tr><td class="src" colspan="4">No matches logged yet.</td></tr>`}
+              <tr class="total"><td>TOTAL</td><td>${s.wins}</td><td>${s.losses}</td><td>${formatAvg(s.wins, s.total)}</td></tr>
+            </tbody></table>
+            ${c.notes ? `<div class="bbb-sec">SCOUTING NOTES</div><p class="bbb-notes">${esc(c.notes)}</p>` : ""}
+            ${profileItems.length || c.quote ? `<div class="bbb-sec">PLAYER PROFILE</div><ul class="bbb-profile">
+              ${profileItems.map(([k, v]) => `<li>${esc(k)} — ${esc(v)}</li>`).join("")}
+              ${c.quote ? `<li class="bbb-quote">“${esc(c.quote)}”</li>` : ""}
+            </ul>` : ""}
+            <div class="bbb-foot">
+              <div class="bbb-issued">ISSUED ${esc(formatIssued(c.created_at))} · TRACKING ${esc(c.tracking_number || "")}</div>
+              ${barcodeBars(c.tracking_number || "")}
+              <div class="bbb-barcode-label">${esc(c.tracking_number || "")}</div>
+            </div>
+            <div class="bbb-bottom">PERSONAL VF ACCESS CARD · PRINTED FROM YOUR MATCH LOG</div>
           </div>
         </div>
       </div>
     </div>
-    <button class="secondary bbflip" data-bbflip="${c.id}">${FLIPPED.has(c.id) ? "Show front" : "Flip to back"}</button>
+    <button class="secondary bbflip" data-bbflip="${c.id}">${FLIPPED.has(c.id) ? "Show front" : "Flip to back — stats"}</button>
+    <p class="bbcap">${esc(c.tracking_number || "")} · ${esc(c.character)}${c.ring_name ? " · " + esc(c.ring_name) : ""}</p>
   </div>`;
 }
 
@@ -526,7 +647,7 @@ function startEdit(c) {
   f.ringName.value = c.ring_name || "";
   f.rank.value = c.rank;
   f.title.value = c.title || "";
-  f.accent.value = c.accent || "#c0392b";
+  f.accent.value = c.accent || "#22d3ee";
   f.notes.value = c.notes || "";
   f.country.value = c.country || "";
   f.favoriteFood.value = c.favorite_food || "";
@@ -557,7 +678,7 @@ function hexBlock(hex) {
   if (!hex) return "—";
   const lines = [];
   for (let i = 0; i < hex.length; i += 32) lines.push(hex.slice(i, i + 32));
-  return `<pre style="word-break:break-all; white-space:pre-wrap; margin:4px 0 0">${esc(lines.join("\n"))}</pre>`;
+  return `<pre class="hex" style="word-break:break-all; white-space:pre-wrap">${esc(lines.join("\n"))}</pre>`;
 }
 function lindberghHtml(r) {
   const d = r.data_json ? JSON.parse(r.data_json) : {};
@@ -567,7 +688,7 @@ function lindberghHtml(r) {
     const crcLine = d.sections.map((s) => s.name + " " + (s.present ? (s.crcOk ? "✓" : "✗") : "—")).join(" · ");
     const secRows = d.sections.map((s) => `<tr><td>${esc(s.name)}</td><td>0x${s.offset.toString(16).padStart(4, "0")}</td><td>${s.size}</td>
       <td>${s.present ? (s.crcOk ? "✓" : "✗") : "absent"}</td><td>${s.dupOk === null ? "—" : s.dupOk ? "✓" : "✗"}</td></tr>`).join("");
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       ${head}
       <p class="profile">EEPROM · ${esc(d.size)} bytes · Region: <b>${esc(d.region ?? "—")}</b> · Serial: ${esc(d.serial ?? "—")} · Freeplay: <b>${d.freeplay === null ? "—" : d.freeplay ? "ON" : "off"}</b><br>
       Coin chute: ${esc(d.coinChuteType ?? "—")} · Service: ${esc(d.serviceType ?? "—")} · Cabinet: <b>${esc(d.cabinetMode ?? "—")}</b>${d.cabinetMode === null ? " (file ≤ 0x1000, no cabinet byte)" : ""}<br>
@@ -581,14 +702,14 @@ function lindberghHtml(r) {
     </div>`;
   }
   if (r.kind === "sram") {
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       ${head}
       <p class="profile">SRAM · ${esc(d.size)} bytes · Board save RAM — contents unmapped, shown as raw hex.</p>
       <details><summary>Raw hex${d.truncated ? " (first 4096 bytes — file over 64 KiB)" : ""}</summary>${hexBlock(d.hex)}</details>
     </div>`;
   }
   if (r.kind === "card") {
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       ${head}
       <p class="profile">VF5 player card — header verified, 2048 bytes. The header is identical for every new card, so no per-card serial lives in it; the card is registered by file name.</p>
       <p class="sub">Player-data blocks written: ${d.nonZeroBlocks.length ? esc(d.nonZeroBlocks.join(", ")) + " (8-byte blocks after the 56-byte header — layout unmapped)" : "none yet — fresh card"}</p>
@@ -596,14 +717,14 @@ function lindberghHtml(r) {
     </div>`;
   }
   if (r.kind === "gamefile") {
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       ${head}
       <p class="profile">.lindbergh game file · Program: <code>${esc(d.programPath || "—")}</code> · Game: <b>${esc(d.game ?? "not identified from the path")}</b></p>
     </div>`;
   }
   if (r.kind === "ini") {
     const rows = [["EEPROM_PATH", d.eepromPath], ["SRAM_PATH", d.sramPath], ["CARDFILE_01", d.cardFile1], ["CARDFILE_02", d.cardFile2], ["ID_CARDFOLDER", d.idCardFolder]];
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       ${head}
       <p class="profile">linuxloader.ini — file paths it overrides:</p>
       <p class="sub">${rows.map(([k, v]) => esc(k) + ": " + esc(v ?? "— (default)")).join("<br>")}</p>
@@ -626,10 +747,10 @@ function recompSettingsHtml(s) {
     ["Music volume", s.musicVolume],
     ["Effects volume", s.effectsVolume],
   ].filter(([, v]) => v !== null && v !== undefined && v !== "");
-  const entryRows = (s.entries || []).map((e) => `<tr><td>${esc(e.key)}</td><td>${esc(e.value)}</td></tr>`).join("");
-  return `<p class="profile">${lines.map(([k, v]) => esc(k) + ": <b>" + esc(v) + "</b>").join("<br>")}${progress ? "<br>Tutorial progress:<br>" + progress : ""}${(s.padMappings || []).length ? `<br>Pad mappings: ${s.padMappings.length} (see all settings below)` : ""}</p>
-  ${entryRows ? `<details><summary>All parsed settings (${s.entries.length})</summary>
-  <table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entryRows}</tbody></table></details>` : ""}`;
+  const hasEntries = (s.entries || []).length > 0;
+  return `<dl class="deflist">${lines.map(([k, v]) => `<dt>${esc(k)}</dt><dd><b>${esc(v)}</b></dd>`).join("")}</dl>${progress ? `<p class="profile">Tutorial progress:<br>${progress}</p>` : ""}${(s.padMappings || []).length ? `<p class="profile">Pad mappings: ${s.padMappings.length} (see all settings below)</p>` : ""}
+  ${hasEntries ? `<details><summary>All parsed settings (${s.entries.length})</summary>
+  <dl class="deflist">${(s.entries || []).map((e) => `<dt>${esc(e.key)}</dt><dd>${esc(e.value)}</dd>`).join("")}</dl></details>` : ""}`;
 }
 function vf2nvramHtml(r) {
   const d = r.data_json ? JSON.parse(r.data_json) : {};
@@ -640,7 +761,7 @@ function vf2nvramHtml(r) {
     for (let i = 0; i < 64; i += 8) {
       rows.push(`<tr><td>${String(i).padStart(2, "0")}</td>${(d.cells || []).slice(i, i + 8).map((c) => `<td>${(c ?? 0).toString(16).padStart(4, "0")}</td>`).join("")}</tr>`);
     }
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       ${head}
       <p class="profile">93C46 EEPROM · ${esc(d.size)} bytes · 64 cells, raw — the cell meanings are not documented in the recomp source.</p>
       <table><tbody>${rows.join("")}</tbody></table>
@@ -654,7 +775,7 @@ function vf2nvramHtml(r) {
       `<td>${cell.wins || cell.matches ? esc(cell.wins + "/" + cell.matches) : "·"}</td>`).join("")}</tr>`).join("");
   const rankRows = (d.ranking || []).filter((e) => !e.empty).map((e, i) =>
     `<tr><td>${i + 1}</td><td>${esc(e.timeRaw)}</td><td>${esc(e.initials || "—")}</td><td>${esc(e.fighterName || ("#" + e.fighter))}</td></tr>`).join("");
-  return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+  return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
     ${head}
     <p class="profile">backup1 · ${esc(d.size)} bytes · Test-mode settings: <b>${s.valid ? "valid" : "INVALID (bad CRC or tag)"}</b>${s.valid ? ` · coin: <b>${s.freePlay ? "FREE PLAY" : "option " + (s.coinSetting + 1) + " (0x" + s.coinSetting.toString(16).padStart(2, "0") + ")"}</b>` : ""}<br>
     Game assignment: <b>${a.valid ? "valid" : "INVALID (bad CRC)"}</b>${a.valid ? ` · ${a.matchCount1P}P / ${a.matchCountVS} VS rounds to win · ${esc(a.difficultyName || "?")} · ring ${a.ringWidth ? a.ringWidth * 100 : "?"} · energies ${a.energy1P}/${a.energyVS}${a.energy1P !== a.expectedEnergy1P || a.energyVS !== a.expectedEnergyVS ? ` (difficulty set says ${a.expectedEnergy1P}/${a.expectedEnergyVS})` : ""}<br>
@@ -678,13 +799,13 @@ function vf3nvramHtml(r) {
     for (let i = 0; i < 64; i += 8) {
       rows.push(`<tr><td>${String(i).padStart(2, "0")}</td>${(d.cells || []).slice(i, i + 8).map((c) => `<td>${(c ?? 0).toString(16).padStart(4, "0")}</td>`).join("")}</tr>`);
     }
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       ${head}
       <p class="profile">93C46 EEPROM · ${esc(d.size)} bytes · 64 cells, raw — the cell meanings are not documented in the recomp source.</p>
       <table><tbody>${rows.join("")}</tbody></table>
     </div>`;
   }
-  return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+  return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
     ${head}
     <p class="profile">VF3tb backup · ${esc(d.size)} bytes · Coin: <b>${d.freePlay ? "FREE PLAY" : "setting " + esc(d.coinSetting ?? "?")}</b> · credits ${esc(d.credits ?? "—")} · free_play byte ${esc(d.freePlayByte ?? "—")}<br>
     Rounds to win: <b>${esc(d.rounds1P ?? "?")}P / ${esc(d.roundsVS ?? "?")} VS</b> · Difficulty: <b>${esc(d.difficultyName || "?")}</b> · Demo sound: <b>${d.demoSoundOn === null ? "—" : d.demoSoundOn ? "ON" : "OFF"}</b><br>
@@ -697,6 +818,13 @@ function vf3nvramHtml(r) {
 }
 function render() {
   const st = STATE;
+  const totalPlaytime = st.retroarch.reduce((a, r) => a + (r.playtime_seconds || 0), 0);
+  const agg = [
+    `RETROARCH PLAYTIME <strong>${esc(fmtPlaytime(totalPlaytime))}</strong>`,
+    `MATCHES LOGGED <strong>${st.matches.length}</strong>`,
+  ];
+  if (st.ra.summary) agg.push(`RA POINTS <strong>${esc(st.ra.summary.totalPoints ?? 0)}</strong>`);
+  $("#agg-strip").innerHTML = agg.map((x) => `<span>${x}</span>`).join("");
   $("#rank-select").innerHTML = st.meta.ranks.map((r) => `<option>${esc(r)}</option>`).join("");
   const titleGroups = Object.entries(st.meta.titles).map(([band, titles]) =>
     `<optgroup label="${esc(band)}">${titles.map((t) => `<option>${esc(t)}</option>`).join("")}</optgroup>`).join("");
@@ -710,28 +838,44 @@ function render() {
   $("#bbcards").hidden = VIEW !== "baseball";
   $("#view-access").classList.toggle("active", VIEW === "access");
   $("#view-baseball").classList.toggle("active", VIEW === "baseball");
-  $("#cards").innerHTML = st.cards.map((c) => `
-    <div class="vfcard">
-      <div class="stripe" style="background:${esc(c.accent)}"></div>
-      <div class="body${c.artUrl ? " cardart" : ""}" ${c.artUrl ? `style="background-image:linear-gradient(rgba(255,255,255,.88),rgba(255,255,255,.88)),url(${esc(c.artUrl)})"` : ""}>
-        <div class="label">Personal VF Access Card</div>
-        <div class="cardhead">
-          ${c.avatarUrl ? `<img class="avatar" src="${esc(c.avatarUrl)}" alt="">` : `<div class="monogram">${esc((c.character || "?")[0])}</div>`}
+  $("#cards").innerHTML = st.cards.map((c) => {
+    const s = c.stats;
+    const rate = s.winRate === null ? 0 : s.winRate;
+    const streak = s.streak.type === "none" ? "—" : (s.streak.type === "win" ? "W" : "L") + s.streak.count;
+    const streakCls = s.streak.type === "win" ? " streak" : s.streak.type === "loss" ? " loss" : "";
+    return `
+    <div class="acard${c.artUrl ? " has-art" : ""}" style="--card:${esc(c.accent || "#22d3ee")}">
+      ${c.artUrl ? `<img class="acard-art" src="${esc(c.artUrl)}" alt=""><div class="acard-shade"></div>` : ""}
+      <div class="acard-inner">
+        <div class="acard-top">
+          <span class="acard-eyebrow">PERSONAL VF ACCESS CARD</span>
+          <span class="acard-no">No. ${esc(c.tracking_number || "")}</span>
+          <span class="acard-chip"></span>
+        </div>
+        <div class="acard-head">
+          ${c.avatarUrl ? `<img class="acard-avatar" src="${esc(c.avatarUrl)}" alt="">` : `<div class="acard-monogram">${esc((c.character || "?")[0])}</div>`}
           <div>
-            <h3>${esc(c.character)}</h3>
-            <div class="ring">${esc(c.ring_name) || "—"}</div>
+            <div class="acard-ring">${esc(c.ring_name || c.character)}</div>
+            <div class="acard-char">${esc(c.character)}</div>
+            <div class="acard-rank">${esc(c.rank)}${c.title ? " · " + esc(c.title) : ""}</div>
           </div>
         </div>
-        <div class="track">${esc(c.tracking_number || "")}</div>
-        <div class="rank">${esc(c.rank)}${c.title ? " · " + esc(c.title) : ""}</div>
-        <div class="stats">${esc(statsLine(c.stats))}</div>
-        <div class="stats">Playtime: ${esc(fmtPlaytime(c.playtime_seconds))}</div>
-        ${profileLine(c) ? `<div class="stats">${esc(profileLine(c))}</div>` : ""}
-        ${c.quote ? `<div class="notes" style="font-style:italic">“${esc(c.quote)}”</div>` : ""}
-        ${c.notes ? `<div class="notes">${esc(c.notes)}</div>` : ""}
-        <div class="actions">
-          <button data-win="${c.id}">+ Win</button>
-          <button data-loss="${c.id}">+ Loss</button>
+        <div class="acard-tiles">
+          <div class="tile"><div class="tile-v win">${s.wins}</div><div class="tile-l">WINS</div></div>
+          <div class="tile"><div class="tile-v loss">${s.losses}</div><div class="tile-l">LOSSES</div></div>
+          <div class="tile"><div class="tile-v">${s.winRate === null ? "—" : s.winRate.toFixed(1) + "%"}</div><div class="tile-l">WIN %</div></div>
+          <div class="tile"><div class="tile-v${streakCls}">${streak}</div><div class="tile-l">STREAK</div></div>
+        </div>
+        <div class="acard-bar"><div style="width:${rate}%"></div></div>
+        <div class="acard-playtime">PLAYTIME ${esc(fmtPlaytime(c.playtime_seconds))}</div>
+        ${profileLine(c) ? `<div class="acard-profile">${esc(profileLine(c))}</div>` : ""}
+        ${c.quote ? `<div class="acard-notes" style="font-style:italic">“${esc(c.quote)}”</div>` : ""}
+        ${c.notes ? `<div class="acard-notes">${esc(c.notes)}</div>` : ""}
+        <div class="acard-winloss">
+          <button data-win="${c.id}">WIN</button>
+          <button data-loss="${c.id}">LOSS</button>
+        </div>
+        <div class="acard-actions">
           <button class="secondary" data-edit-card="${c.id}">Edit</button>
           <button class="secondary" data-export="${c.id}">Export JSON</button>
           <button class="danger" data-del-card="${c.id}">Delete</button>
@@ -746,18 +890,20 @@ function render() {
           <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-img-upload="${c.id}" data-kind="art">
           ${c.artUrl ? `<button class="secondary" data-img-remove="${c.id}" data-kind="art">Remove</button>` : ""}
         </div>
-        <p class="sub" style="margin:6px 0 0">JPG, PNG, WebP or GIF, up to 8 MiB. Animated GIFs stay animated.</p>
+        <p class="sub" style="margin:6px 0 0; color:#9db4d0">JPG, PNG, WebP or GIF, up to 8 MiB. Animated GIFs stay animated.</p>
+        <div class="acard-foot">TRACKING ${esc(c.tracking_number || "")} · ISSUED ${esc(formatIssued(c.created_at))}</div>
       </div>
-    </div>`).join("");
+    </div>`;
+  }).join("");
   $("#bbcards").innerHTML = st.cards.map((c) => bbCardHtml(c)).join("");
   $("#match-card").innerHTML = st.cards.map((c) => `<option value="${c.id}">${esc(c.tracking_number || "")} · ${esc(c.character)}${c.ring_name ? " (" + esc(c.ring_name) + ")" : ""}</option>`).join("");
 
   $("#match-empty").hidden = st.matches.length > 0;
   const cardById = Object.fromEntries(st.cards.map((c) => [c.id, c.character]));
-  $("#match-table tbody").innerHTML = st.matches.map((m) => `<tr>
-    <td>${esc(String(m.played_at).slice(0, 16))}</td><td>${esc(cardById[m.card_id] || "?")}</td>
-    <td>${m.result === "win" ? "Win" : "Loss"}</td><td>${esc(m.source)}</td><td>${esc(m.opponent)}</td>
-    <td><button class="danger" data-del-match="${m.id}">Delete</button></td></tr>`).join("");
+  $("#match-list").innerHTML = st.matches.map((m) => `<li>
+    <span class="wl-badge${m.result === "win" ? "" : " loss"}">${m.result === "win" ? "W" : "L"}</span>
+    <span class="list-main"><b>${esc(cardById[m.card_id] || "?")}</b> · ${esc(m.source)}${m.opponent ? " · vs " + esc(m.opponent) : ""}<br><span class="list-sub">${esc(String(m.played_at).slice(0, 16))}</span></span>
+    <button class="list-del" data-del-match="${m.id}">Delete</button></li>`).join("");
 
   $("#ra-username").value = st.ra.username;
   $("#ra-msg").textContent = st.ra.hasApiKey ? "RA key saved." : "No RA key saved yet.";
@@ -767,24 +913,23 @@ function render() {
   const rows = st.ra.games.map((g) => {
     const snap = st.ra.snapshots[g.ra_game_id];
     const pct = snap && snap.numPossibleAchievements ? Math.round(100 * snap.numAchieved / snap.numPossibleAchievements) : 0;
-    return `<tr><td>${esc(g.label)}<br><span class="sub">${esc(g.system)} · RA #${g.ra_game_id}</span></td>
-      <td>${snap ? esc(snap.numAchieved) + " / " + esc(snap.numPossibleAchievements) + ` <div class="bar"><div style="width:${pct}%"></div></div>` : "not synced yet"}</td>
-      <td>${snap ? esc(snap.numAchievedHardcore) + " hardcore" : "—"}</td>
-      <td>${snap ? esc(snap.scoreAchieved) + " / " + esc(snap.possibleScore) : "—"}</td>
-      <td><button class="danger" data-del-ragame="${g.ra_game_id}">Remove</button></td></tr>`;
+    return `<li>
+      <span class="list-main"><b>${esc(g.label)}</b> <span class="list-sub">${esc(g.system)} · RA #${g.ra_game_id}</span><br>
+      ${snap ? `<span class="list-sub">${esc(snap.numAchieved)} / ${esc(snap.numPossibleAchievements)} · ${esc(snap.numAchievedHardcore)} hardcore · ${esc(snap.scoreAchieved)} / ${esc(snap.possibleScore)} pts</span><div class="bar"><div style="width:${pct}%"></div></div>` : `<span class="list-sub">not synced yet</span>`}</span>
+      <button class="list-del" data-del-ragame="${g.ra_game_id}">Remove</button></li>`;
   }).join("");
-  $("#ra-table tbody").innerHTML = rows;
+  $("#ra-list").innerHTML = rows;
   $("#ra-empty").hidden = st.ra.games.length > 0;
   const vfUnlocks = (sum?.recentAchievements || []).filter((a) => st.ra.games.some((g) => g.ra_game_id === a.gameId));
-  $("#ra-unlocks").innerHTML = vfUnlocks.length ? `<h3 style="margin-top:14px">Recent VF unlocks</h3><table><thead><tr><th>Game</th><th>Achievement</th><th>Points</th><th>Mode</th><th>When</th></tr></thead><tbody>${
-    vfUnlocks.map((a) => `<tr><td>${esc(a.gameTitle)}</td><td>${esc(a.title)}</td><td>${esc(a.points)}</td><td>${a.hardcore ? "Hardcore" : "Softcore"}</td><td>${esc(a.date || "")}</td></tr>`).join("")}</tbody></table>` : "";
+  $("#ra-unlocks").innerHTML = vfUnlocks.length ? `<h3>Recent VF unlocks</h3><ul class="list">${
+    vfUnlocks.map((a) => `<li><span class="list-main"><b>${esc(a.title)}</b> · ${esc(a.gameTitle)}<br><span class="list-sub">${esc(a.points)} pts · ${a.hardcore ? "Hardcore" : "Softcore"} · ${esc(a.date || "")}</span></span></li>`).join("")}</ul>` : "";
 
   $("#retro-empty").hidden = st.retroarch.length > 0;
-  $("#retro-table tbody").innerHTML = st.retroarch.map((r) => `<tr>
-    <td>${esc(r.label)}</td><td>${esc(r.core_name || "—")}${r.is_lindbergh ? " · Lindbergh" : ""}</td><td>${esc(fmtPlaytime(r.playtime_seconds))}</td>
-    <td>${esc(r.last_played || "—")}</td><td>${esc(r.source_file)}</td>
-    <td><select data-retro-link="${r.id}"><option value="">— none —</option>${st.cards.map((c) => `<option value="${c.id}" ${r.card_id === c.id ? "selected" : ""}>${esc(c.character)}</option>`).join("")}</select></td>
-    <td><button class="danger" data-del-retro="${r.id}">Delete</button></td></tr>`).join("");
+  $("#retro-list").innerHTML = st.retroarch.map((r) => `<li>
+    <span class="list-main"><b>${esc(r.label)}</b>${r.is_lindbergh ? ` <span class="list-sub">· Lindbergh</span>` : ""}<br>
+    <span class="list-sub">${esc(r.core_name || "—")} · ${esc(fmtPlaytime(r.playtime_seconds))} · ${esc(r.last_played || "—")} · ${esc(r.source_file)}</span></span>
+    <select data-retro-link="${r.id}" class="compact" style="width:auto; flex:none"><option value="">— none —</option>${st.cards.map((c) => `<option value="${c.id}" ${r.card_id === c.id ? "selected" : ""}>${esc(c.character)}</option>`).join("")}</select>
+    <button class="list-del" data-del-retro="${r.id}">Delete</button></li>`).join("");
 
   $("#lindbergh-empty").hidden = st.lindbergh.length > 0;
   $("#lindbergh-list").innerHTML = st.lindbergh.map((r) => lindberghHtml(r)).join("");
@@ -795,7 +940,7 @@ function render() {
     const log = r.log_summary ? JSON.parse(r.log_summary) : null;
     const nvram = (st.vf2nvram || []).filter((n) => n.recomp_id === r.id);
     const nvram3 = (st.vf3nvram || []).filter((n) => n.recomp_id === r.id);
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       <b>${esc(r.name)}</b> ${r.version ? esc(r.version) : ""} ${r.path ? `<span class="sub">${esc(r.path)}</span>` : ""} ${r.notes ? `<span class="sub">— ${esc(r.notes)}</span>` : ""} ${r.installed ? `<span class="sub">· <b>installed</b></span>` : `<span class="sub">· not installed yet — import its settings.ini</span>`}
       <button class="danger" data-del-recomp="${r.id}" style="float:right">Delete</button>
       ${settings ? recompSettingsHtml(settings) : `<p class="empty">No settings.ini parsed yet.</p>`}
@@ -821,7 +966,7 @@ function render() {
   $("#vfnet-empty").hidden = st.vfnetCards.length > 0;
   $("#vfnet-cards").innerHTML = st.vfnetCards.map((v) => {
     const p = v.profile_json ? JSON.parse(v.profile_json) : null;
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       <b>${esc(v.file_name)}</b> <span class="sub">${esc(v.file_size)} bytes · ${esc(st.meta.vfnetGames[v.game_version] || v.game_version)} · player ID ${esc(v.player_id || "— not set —")}</span>
       <button class="danger" data-del-vfnet="${v.id}" style="float:right">Delete</button>
       <div class="row" style="margin-top:6px">
@@ -829,8 +974,10 @@ function render() {
         ${v.player_id ? `<a href="https://vfnet.flyca.st/ui/player?id=${encodeURIComponent(v.player_id)}" target="_blank" rel="noopener">Open player page</a>` : ""}
         ${p ? `<button class="secondary" data-vfnet-create="${v.id}">Create personal card</button>` : ""}
       </div>
-      ${p ? `<p class="profile"><b>${esc(p.ringName || "—")}</b> — ${esc(p.character || "?")} · Level ${esc(p.level ?? "?")} · ${esc(p.expPoints ?? "?")} XP · ${esc(p.wins ?? "?")}W–${esc(p.losses ?? "?")}L${p.clanName ? " · clan " + esc(p.clanName) : ""}${p.presentation ? "<br>“" + esc(p.presentation) + "”" : ""}${p.matches?.length ? "<br>Recent matches: " + esc(p.matches.slice(0, 5).map((m) => m.date + " " + m.winner + " beat " + m.looser + " (x" + m.chainOfWin + ")").join("; ")) : ""}</p>
-      <p class="sub">Last sync: ${esc(v.last_sync || "never")}</p>` : `<p class="empty">Not synced yet — sync pulls the live profile from vfnet.flyca.st.</p>`}
+      ${p ? `<div class="mini"><p class="profile"><b>${esc(p.ringName || "—")}</b> — ${esc(p.character || "?")}${p.clanName ? " · clan " + esc(p.clanName) : ""}${p.presentation ? "<br>“" + esc(p.presentation) + "”" : ""}</p>
+      <div class="statgrid"><div class="stat"><div class="stat-v">${esc(p.level ?? "?")}</div><div class="stat-l">Level</div></div><div class="stat"><div class="stat-v">${esc(p.expPoints ?? "?")}</div><div class="stat-l">XP</div></div><div class="stat"><div class="stat-v">${esc(p.wins ?? "?")}</div><div class="stat-l">Wins</div></div><div class="stat"><div class="stat-v">${esc(p.losses ?? "?")}</div><div class="stat-l">Losses</div></div><div class="stat"><div class="stat-v">${esc(p.matches?.length ?? "?")}</div><div class="stat-l">Matches</div></div></div>
+      ${p.matches?.length ? `<p class="profile" style="margin-top:8px">Recent matches: ${esc(p.matches.slice(0, 5).map((m) => m.date + " " + m.winner + " beat " + m.looser + " (x" + m.chainOfWin + ")").join("; "))}</p>` : ""}
+      <p class="sub" style="margin:8px 0 0">Last sync: ${esc(v.last_sync || "never")}</p></div>` : `<p class="empty">Not synced yet — sync pulls the live profile from vfnet.flyca.st.</p>`}
     </div>`;
   }).join("");
 
@@ -838,13 +985,13 @@ function render() {
   $("#vfmania").innerHTML = st.vfmania.map((v) => {
     const p = v.profile_json ? JSON.parse(v.profile_json) : null;
     if (!p) return `<div><b>${esc(v.username)}</b> — no profile saved.</div>`;
-    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px">
       <b>${esc(p.username)}</b> <span class="sub"><a href="${esc(v.profile_url)}" target="_blank" rel="noopener">vfmania.com</a> · fetched ${esc(v.fetched_at || "")}</span>
       <button class="danger" data-del-vfmania="${v.id}" style="float:right">Disconnect</button>
-      <p class="profile">Main: <b>${esc(p.mainCharacter || "—")}</b> · Sub: ${esc(p.subCharacter || "—")}<br>
-      In-game ID: ${esc(p.inGameId || "—")} · Controller: ${esc(p.controller || "—")} · Plays: ${esc(p.playSchedule || "—")} · Region: ${esc(p.region || "—")}<br>
-      Rank: <b>${esc(p.rank || "—")}${p.rankLevel ? " · Lv." + esc(p.rankLevel) : ""}</b><br>
-      ${p.tagline ? "“" + esc(p.tagline) + "”<br>" : ""}${p.happyWhen ? "Happy when: " + esc(p.happyWhen) + "<br>" : ""}${p.angryWhen ? "Angry when: " + esc(p.angryWhen) + "<br>" : ""}${p.youtube ? `<a href="${esc(p.youtube)}" target="_blank" rel="noopener">YouTube</a><br>` : ""}<span class="sub">No win/loss record on VFMania.</span></p>
+      <div class="mini"><p class="profile"><b>${esc(p.username)}</b> <span class="sub"><a href="${esc(v.profile_url)}" target="_blank" rel="noopener">vfmania.com</a> · fetched ${esc(v.fetched_at || "")}</span></p>
+      <div class="statgrid two"><div class="stat"><div class="stat-v">${esc(p.mainCharacter || "—")}</div><div class="stat-l">Main</div></div><div class="stat"><div class="stat-v">${esc(p.subCharacter || "—")}</div><div class="stat-l">Sub</div></div></div>
+      <dl class="deflist"><dt>In-game ID</dt><dd>${esc(p.inGameId || "—")}</dd><dt>Controller</dt><dd>${esc(p.controller || "—")}</dd><dt>Plays</dt><dd>${esc(p.playSchedule || "—")}</dd><dt>Region</dt><dd>${esc(p.region || "—")}</dd><dt>Rank</dt><dd>${esc(p.rank || "—")}${p.rankLevel ? " · Lv." + esc(p.rankLevel) : ""}</dd></dl>
+      ${p.tagline ? `<p class="profile">“${esc(p.tagline)}”</p>` : ""}${p.happyWhen ? `<p class="profile">Happy when: ${esc(p.happyWhen)}</p>` : ""}${p.angryWhen ? `<p class="profile">Angry when: ${esc(p.angryWhen)}</p>` : ""}${p.youtube ? `<p class="profile"><a href="${esc(p.youtube)}" target="_blank" rel="noopener">YouTube</a></p>` : ""}<p class="sub" style="margin:8px 0 0">No win/loss record on VFMania.</p></div>
       <div class="row"><button class="secondary" data-vfmania-refresh="${v.id}">Re-import</button><button class="secondary" data-vfmania-create="${v.id}">Create personal card</button></div>
     </div>`;
   }).join("");
@@ -967,13 +1114,16 @@ document.addEventListener("submit", async (e) => {
   try {
     if (f.id === "card-form") {
       const profile = { country: get("country"), favoriteFood: get("favoriteFood"), astroSign: get("astroSign"), quote: get("quote"), hobby: get("hobby") };
+      // Swatch radios report nothing when the card's accent is a legacy colour
+      // outside the six swatches — keep the card's colour instead of blanking it.
+      const accent = get("accent") || (EDIT_ID ? (STATE.cards.find((c) => c.id === EDIT_ID)?.accent || "#22d3ee") : "#22d3ee");
       if (EDIT_ID) {
-        await api("/api/cards/" + EDIT_ID, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes"), ...profile }) });
+        await api("/api/cards/" + EDIT_ID, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent, notes: get("notes"), ...profile }) });
         msg("#card-msg", "Card updated.", true);
         cancelEdit();
         await load();
       } else {
-        const r = await postJson("/api/cards", { character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes"), ...profile });
+        const r = await postJson("/api/cards", { character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent, notes: get("notes"), ...profile });
         msg("#card-msg", "Card added" + (r.trackingNumber ? " (" + r.trackingNumber + ")." : "."), true);
         f.reset();
         await load();

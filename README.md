@@ -298,6 +298,19 @@ planting the reference decode (FREE PLAY, 3/3 rounds, HARDEST, demo sound
 OFF, 180/180 energies, stage select OFF, country EXPORT, team 3v3) plus a
 128-byte EEPROM.
 
+## Styling
+
+The UI in `public/index.html` mirrors the hosted version's styling: light/dark
+palettes via `prefers-color-scheme` (`--bg`, `--surface`, `--surface-alt`,
+`--text`, `--dim`, `--border`, `--accent`, `--gold`, `--loss`), mono-first
+typography (system sans only for large ring names), a 768px column, section
+cards with an aggregate strip (RetroArch playtime / matches logged / RA
+points) and a two-column Data Sources grid at 1024px+. The access card and
+baseball front keep their fixed dark-navy palettes and the baseball back its
+cream palette in both themes. The card accent is picked from the six hosted
+swatches; a card whose accent is a legacy colour outside the six keeps its
+colour (the form falls back to it on edit rather than blanking it).
+
 ## Files
 
 - `server.ts` — Bun.serve, API routes, static UI (port 3047, 127.0.0.1)
