@@ -238,6 +238,23 @@ restoring any picture over the still-image cap (animated up to the same 8 MiB
 upload ceiling). Full-resolution originals stay on the device that uploaded
 them, and older cloud saves without pictures still restore fine.
 
+**Hosted-app interop.** The hosted version writes version 2 saves with
+exactly five top-level fields (`version`, `app`, `exportedAt`, `cards`,
+`matches`) and camelCase cards/matches with pictures inline on each card
+(`avatar`/`art` as `{ mimeType, dataBase64 }`). This repo now writes that
+same shape, so a repo push restores in the hosted app and vice versa. Pull
+accepts any numeric version when the app matches (the hosted validator is
+equally lenient) and maps hosted rows back to the repo's shapes
+(`ringName` → `ring_name`, `trackingNumber` → `VF-0001`,
+`favoriteFood` → `favorite_food`, `astrologicalSign` → `astro_sign`,
+`color` → `accent`, `opponentCharacter` → `opponent`,
+`playedAt` → `played_at`); missing `vfnetCards`/`vfmaniaLinks`/`playtime`
+default to empty. The repo also keeps those three lists (plus each card's
+title and playtime) as extra keys in what it pushes, so a repo round-trip
+loses nothing — the hosted reader ignores keys it doesn't know. One edge:
+a hosted card with no tracking number restores fine but its inline
+pictures can't be matched back and are skipped.
+
 ### JSON export
 
 Per card, a VF.NET-compatible field set: name, tracking number, favorite

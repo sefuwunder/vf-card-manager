@@ -14,7 +14,13 @@
 import { validateCloudImage, type CloudImage } from "./images";
 
 export const CLOUD_KEY = "vf-card-manager-save-v1";
-export const CLOUD_PAYLOAD_VERSION = 1;
+/**
+ * Payload version the repo WRITES. The hosted app writes 2; the repo
+ * used to write 1. Pulls accept any numeric version when the app
+ * matches (see parseCloudPayload) — the hosted validator is equally
+ * lenient — so old v1 saves and hosted v2 saves both restore.
+ */
+export const CLOUD_PAYLOAD_VERSION = 2;
 
 /** Scaled-down card pictures embedded in a cloud save, keyed by card. */
 export interface CloudImageEntry {
@@ -28,13 +34,117 @@ export interface CloudPayload {
   version: number;
   app: "vf-card-manager";
   exportedAt: string;
+  /** Cards and matches in the hosted v2 shape (camelCase; pictures inline). */
   cards: unknown[];
   matches: unknown[];
-  vfnetCards: unknown[];
-  vfmaniaLinks: unknown[];
-  playtime: unknown[];
-  /** Optional: scaled-down card images. Old saves have none — they still restore. */
+  /**
+   * Repo-only extras, kept so a repo pull restores everything the repo
+   * stores. Absent in hosted saves (which carry exactly the five fields
+   * above); the hosted validator reads only the fields it knows.
+   */
+  vfnetCards?: unknown[];
+  vfmaniaLinks?: unknown[];
+  playtime?: unknown[];
+  /** Repo v1 images block. Absent in v2 saves (pictures travel inline). */
   images?: CloudImageEntry[];
+}
+
+/** "VF-0001" from a repo string serial or a hosted numeric tracking id. */
+function trackingNumberString(v: unknown): string | null {
+  if (typeof v === "string") {
+    const t = v.trim();
+    return /^VF-\d+$/.test(t) ? t : null;
+  }
+  if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+    return `VF-${String(Math.floor(v)).padStart(4, "0")}`;
+  }
+  return null;
+}
+
+/** Numeric id back out of a "VF-0001" serial; null when there is none. */
+function trackingNumberId(t: string | null): number | null {
+  if (!t) return null;
+  const m = /^VF-(\d+)$/.exec(t);
+  return m ? Number(m[1]) : null;
+}
+
+const pickStr = (v: unknown, fallback = ""): string =>
+  typeof v === "string" ? v : fallback;
+const pickNum = (v: unknown, fallback = 0): number => {
+  const x = Number(v);
+  return Number.isFinite(x) ? x : fallback;
+};
+const finiteId = (v: unknown): number | null => {
+  const x = Number(v);
+  return Number.isFinite(x) ? x : null;
+};
+
+/**
+ * Normalise one card row to the repo's snake_case shape. Accepts the
+ * repo's own rows and the hosted app's camelCase rows (ringName,
+ * favoriteFood, astrologicalSign, color, trackingNumber as a number,
+ * createdAt/updatedAt). Missing values fall back to the repo defaults,
+ * so older saves still restore.
+ */
+function normaliseCard(c: unknown): Record<string, unknown> {
+  const row = (c ?? {}) as Record<string, unknown>;
+  const createdAt = pickStr(row.created_at ?? row.createdAt) || new Date().toISOString();
+  return {
+    id: finiteId(row.id),
+    tracking_number: trackingNumberString(row.tracking_number ?? row.trackingNumber),
+    character: pickStr(row.character),
+    ring_name: pickStr(row.ring_name ?? row.ringName),
+    rank: pickStr(row.rank, "10th Kyu"),
+    title: pickStr(row.title),
+    accent: pickStr(row.accent ?? row.color, "#c0392b"),
+    notes: pickStr(row.notes),
+    playtime_seconds: pickNum(row.playtime_seconds ?? row.playtimeSeconds),
+    country: pickStr(row.country),
+    favorite_food: pickStr(row.favorite_food ?? row.favoriteFood),
+    astro_sign: pickStr(row.astro_sign ?? row.astrologicalSign),
+    quote: pickStr(row.quote),
+    hobby: pickStr(row.hobby),
+    created_at: createdAt,
+    updated_at: pickStr(row.updated_at ?? row.updatedAt) || createdAt,
+    avatar_file: "",
+    art_file: "",
+  };
+}
+
+/**
+ * Normalise one match row to the repo's snake_case shape. Accepts the
+ * repo's own rows and the hosted app's camelCase rows (cardId,
+ * opponentCharacter, playedAt). A match without a card id is corrupt —
+ * fail loudly instead of restoring it against the wrong card.
+ */
+function normaliseMatch(m: unknown): Record<string, unknown> {
+  const row = (m ?? {}) as Record<string, unknown>;
+  const cardId = finiteId(row.card_id ?? row.cardId);
+  if (cardId === null) throw new Error("Cloud match is missing its card id.");
+  return {
+    id: finiteId(row.id),
+    card_id: cardId,
+    result: pickStr(row.result),
+    source: pickStr(row.source, "arcade"),
+    opponent: pickStr(row.opponent ?? row.opponentCharacter),
+    note: pickStr(row.note),
+    played_at: pickStr(row.played_at ?? row.playedAt) || new Date().toISOString(),
+  };
+}
+
+/**
+ * Convert one hosted inline picture ({ mimeType, dataBase64 } | null)
+ * into a repo cloud image ({ mime, data, animated }), re-verifying
+ * animation and size caps from the decoded bytes.
+ */
+function hostedImageToCloudImage(v: unknown): CloudImage | null {
+  if (v === null || v === undefined) return null;
+  const entry = v as Record<string, unknown>;
+  const { mime, animated } = validateCloudImage({
+    mime: String(entry.mimeType ?? ""),
+    data: String(entry.dataBase64 ?? ""),
+  });
+  return { mime, data: String(entry.dataBase64 ?? ""), animated };
 }
 
 export function buildCloudPayload(parts: {
@@ -45,16 +155,60 @@ export function buildCloudPayload(parts: {
   playtime: unknown[];
   images?: CloudImageEntry[];
 }): CloudPayload {
+  const images = parts.images ?? [];
+  const imageByCard = new Map<number, CloudImageEntry>();
+  const imageByTracking = new Map<string, CloudImageEntry>();
+  for (const e of images) {
+    imageByCard.set(e.cardId, e);
+    imageByTracking.set(e.trackingNumber, e);
+  }
+  const inline = (img: CloudImage | null): { mimeType: string; dataBase64: string } | null =>
+    img ? { mimeType: img.mime, dataBase64: img.data } : null;
+  // Hosted v2 card shape: camelCase, pictures inline, tracking as a
+  // number. title/playtimeSeconds are repo extras the hosted reader
+  // ignores; they keep a repo round-trip lossless.
+  const cards = (parts.cards as Array<Record<string, unknown>>).map((row) => {
+    const img =
+      imageByCard.get(Number(row.id)) ?? imageByTracking.get(String(row.tracking_number ?? ""));
+    return {
+      id: row.id,
+      ringName: String(row.ring_name ?? ""),
+      character: String(row.character ?? ""),
+      rank: String(row.rank ?? "10th Kyu"),
+      title: String(row.title ?? ""),
+      color: String(row.accent ?? "#c0392b"),
+      notes: String(row.notes ?? ""),
+      country: String(row.country ?? ""),
+      favoriteFood: String(row.favorite_food ?? ""),
+      astrologicalSign: String(row.astro_sign ?? ""),
+      quote: String(row.quote ?? ""),
+      hobby: String(row.hobby ?? ""),
+      trackingNumber: trackingNumberId(String(row.tracking_number ?? "")),
+      createdAt: String(row.created_at ?? ""),
+      updatedAt: String(row.updated_at ?? ""),
+      playtimeSeconds: Number(row.playtime_seconds ?? 0),
+      avatar: inline(img?.avatar ?? null),
+      art: inline(img?.art ?? null),
+    };
+  });
+  const matches = (parts.matches as Array<Record<string, unknown>>).map((row) => ({
+    id: finiteId(row.id),
+    cardId: finiteId(row.card_id),
+    source: String(row.source ?? "arcade"),
+    result: String(row.result ?? ""),
+    opponentCharacter: String(row.opponent ?? ""),
+    note: String(row.note ?? ""),
+    playedAt: String(row.played_at ?? ""),
+  }));
   return {
     version: CLOUD_PAYLOAD_VERSION,
     app: "vf-card-manager",
     exportedAt: new Date().toISOString(),
-    cards: parts.cards,
-    matches: parts.matches,
+    cards,
+    matches,
     vfnetCards: parts.vfnetCards,
     vfmaniaLinks: parts.vfmaniaLinks,
     playtime: parts.playtime,
-    images: parts.images ?? [],
   };
 }
 
@@ -85,7 +239,18 @@ function parseCloudImages(raw: unknown): CloudImageEntry[] {
   return out;
 }
 
-/** Validate a pulled payload before it replaces local data. */
+/**
+ * Validate a pulled payload before it replaces local data, normalising
+ * it to the repo's row shapes. Accepts the repo's own v1 saves and the
+ * hosted app's v2 saves (exactly five top-level fields: version, app,
+ * exportedAt, cards, matches — camelCase rows, pictures inline on each
+ * card). Version is tolerant like the hosted validator: any numeric
+ * version passes when the app matches; the result is normalised to the
+ * current version. Missing vfnetCards/vfmaniaLinks/playtime default to
+ * [] (hosted saves have none). A card without a tracking number keeps
+ * null and gets one assigned on restore; its inline pictures cannot be
+ * matched back and are skipped (the card itself still restores).
+ */
 export function parseCloudPayload(text: string): CloudPayload {
   let doc: unknown;
   try {
@@ -94,14 +259,49 @@ export function parseCloudPayload(text: string): CloudPayload {
     throw new Error("Cloud value is not valid JSON.");
   }
   const p = doc as Record<string, unknown>;
-  if (p.app !== "vf-card-manager" || p.version !== CLOUD_PAYLOAD_VERSION) {
+  if (p.app !== "vf-card-manager") {
     throw new Error("Cloud value is not a vf-card-manager save (bad app/version).");
   }
-  for (const k of ["cards", "matches", "vfnetCards", "vfmaniaLinks", "playtime"]) {
-    if (!Array.isArray(p[k])) throw new Error(`Cloud value is missing "${k}".`);
+  if (typeof p.version !== "number" || !Number.isFinite(p.version)) {
+    throw new Error("Cloud value is not a vf-card-manager save (bad app/version).");
   }
+  if (!Array.isArray(p.cards)) throw new Error('Cloud value is missing "cards".');
+  if (!Array.isArray(p.matches)) throw new Error('Cloud value is missing "matches".');
+  for (const k of ["vfnetCards", "vfmaniaLinks", "playtime"]) {
+    if (p[k] !== undefined && !Array.isArray(p[k])) {
+      throw new Error(`Cloud value is missing "${k}".`);
+    }
+  }
+  const rawCards = p.cards as Array<Record<string, unknown>>;
+  const cards = rawCards.map(normaliseCard);
+  const matches = (p.matches as Array<Record<string, unknown>>).map(normaliseMatch);
   const images = parseCloudImages(p.images);
-  return { ...(p as unknown as CloudPayload), images };
+  // Hosted inline pictures become images-block entries so the pull
+  // restores them as files. A repo v1 images-block entry for the same
+  // card wins over the inline copy.
+  const seenTracking = new Set(images.map((e) => e.trackingNumber));
+  for (let i = 0; i < rawCards.length; i++) {
+    const raw = rawCards[i];
+    const tracking = String(cards[i].tracking_number ?? "");
+    if (!tracking || seenTracking.has(tracking)) continue;
+    const avatar = hostedImageToCloudImage(raw.avatar);
+    const art = hostedImageToCloudImage(raw.art);
+    if (!avatar && !art) continue;
+    const cid = finiteId(raw.id) ?? trackingNumberId(tracking) ?? 0;
+    images.push({ cardId: cid, trackingNumber: tracking, avatar, art });
+    seenTracking.add(tracking);
+  }
+  return {
+    version: CLOUD_PAYLOAD_VERSION,
+    app: "vf-card-manager",
+    exportedAt: typeof p.exportedAt === "string" ? p.exportedAt : new Date().toISOString(),
+    cards,
+    matches,
+    vfnetCards: Array.isArray(p.vfnetCards) ? p.vfnetCards : [],
+    vfmaniaLinks: Array.isArray(p.vfmaniaLinks) ? p.vfmaniaLinks : [],
+    playtime: Array.isArray(p.playtime) ? p.playtime : [],
+    images,
+  };
 }
 
 export function directKvUrl(accountId: string, namespaceId: string): string {
