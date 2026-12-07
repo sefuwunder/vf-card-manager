@@ -49,6 +49,13 @@ collector front with art, avatar, name plate, rank and record strip, and a
 flip-to-back with the career record table broken down by source, scouting
 notes, issue date and a barcode drawn from the serial number.
 
+Each card also carries five profile fields — 🌍 country, 🍜 favorite food,
+✨ astrological sign (a 12-sign zodiac picker), 💬 quote, 🎯 hobby — in the
+New/Edit form, on the access-card face, and on both baseball-card faces.
+They travel in the Cloudflare save, and older saves without them restore as
+blank. Cards created from a VFMania profile take its region as the country
+and its bio as the quote.
+
 ### Match log
 
 Log a win or loss per card, tagged with a source: VF1/VF2/VF3/VF4 recomp,
@@ -130,9 +137,38 @@ support for Lindbergh and none is wired in.
 ### mr-finster recomps
 
 Record which of his VF recomps are installed (name, version, path, notes).
-Upload a recomp's `settings.ini` to parse `tutorial_lesson`,
-`tutorial_fighter` and `tutorial_done_<fighter>`, or its `log.txt` for
-session info (line count, tutorial/renderer mentions).
+Upload a recomp's `settings.ini` to parse it with the same key=value scan
+the recomp uses (lowercase `[a-z0-9_]` keys; `pad_mapping` lines kept one
+per pad, everything else last-wins): settings version, online name/fighter,
+ROMs folder, language, 3D renderer (0 CPU, 1 GPU, 2 Auto), fullscreen,
+volume/music/effects, and tutorial progress from the
+`tutorial_done_<fighter>` bitmasks (lessons 1–12), plus an expandable
+listing of every parsed setting. Importing a settings.ini marks the recomp
+installed. Upload its `log.txt` for session info (line count,
+tutorial/renderer mentions).
+
+Per recomp, NVRAM import (match results still come only from the match log):
+
+- **VF2** — `eeprom` (128 bytes, the 93C46's 64 cells, raw dump) or
+  `backup1` (16,384 bytes), told apart by exact size. The backup decodes
+  the test-mode settings block at 0x3300 (CRC-16 CCITT poly 0x1021 init 0,
+  stored low byte first, tag "VIRTUA FIGHTER 2", coin byte +0x24 with 0x19
+  = FREE PLAY), the game-assignment block at 0x3340–0x335C (own CRC at
+  0x3302; rounds to win, difficulty with its energy/width set, advertise
+  sound / continue / version 2.1 / VS finish flags, energies 1P/VS), the
+  matches-by-fighter table at 0x36A4 (12×12, rows of 48 bytes, two u16 per
+  P2 column — the second is the match count), the play-time count at
+  0x38E4, and the ranking at 0x3100 (20 × 16 bytes: time, initials,
+  fighter). A bad CRC fails that block only; the rest still decodes.
+- **VF3tb** — `eeprom` (128 bytes, raw 64-cell dump) or `backup` (131,072
+  bytes), told apart by exact size; there are no backup1 files for this
+  recomp. Only the coin and game-assignment bytes are decoded: coin
+  setting at 0x1E033 (1–27, 27 = FREE PLAY), credits at 0x1E037, free_play
+  at 0x1E03B, and at 0x1E000 rounds 1P/VS, difficulty (EASY/NORMAL/HARD/
+  HARDEST), demo sound (0=ON, 1=OFF), energies as big-endian u32 (CPU +8,
+  VS +12), stage select (+0x17), country (+0x1E), team mode (+0x23). The
+  name-like region at 0x1a000, the number-like region at 0x1c000 and the
+  words at 0x1E050 are shown as raw hex windows, never decoded.
 
 ### Flycast VF.Net
 
@@ -161,7 +197,9 @@ R.E.V.O. player card server-side and shows main/sub character, in-game ID,
 controller, play schedule, region, rank + level, bio, happy/angry-when lines
 and YouTube link. Re-import refreshes; Disconnect removes. A bad username
 shows VFMania's real 404 as a plain message. **VFMania cards carry no
-win/loss record — none is shown or invented.**
+win/loss record — none is shown or invented.** "Create personal card" maps
+the profile's region to the card's country and its bio (tagline) to the
+card's quote.
 
 ### Cloud save (Cloudflare Workers KV, free tier)
 
@@ -198,7 +236,8 @@ them, and older cloud saves without pictures still restore fine.
 
 Per card, a VF.NET-compatible field set: name, tracking number, favorite
 characters, online rank, world stage rank, playtime (seconds + human), wins,
-losses, win rate.
+losses, win rate, plus the five profile fields (country, favorite food,
+astrological sign, quote, hobby).
 
 ## Honest limits
 
@@ -212,6 +251,19 @@ losses, win rate.
   support.
 - Cloud push/pull was not verified against a live Cloudflare account in the
   lab (egress blocked) — the first real sync is yours to verify.
+- VF2 backup1: coin-chute / credit counters (coins inserted, games played)
+  are not decoded — their offsets are documented in neither the recomp
+  source nor MAME's Model 2 driver (which maps backup RAM as one opaque
+  16 KiB NVRAM device; coin counting is MAME's generic bookkeeping device,
+  not backup-RAM offsets). The matches table's first u16 per column is read
+  as P1's wins against that P2 — the natural reading of a wins/matches pair,
+  but the recomp source names only the second u16 (the match count).
+  Ranking times and the play-time count are raw values; their units are not
+  documented. An uninitialized board reads 65535 per matches-table cell.
+- VF3tb backup: only the coin and game-assignment bytes are decoded. The
+  name-like region at 0x1a000, the number-like region at 0x1c000, the words
+  at 0x1E050, the EEPROM cell meanings and the coin counters are unmapped
+  and shown raw.
 
 ## Tests
 
@@ -229,7 +281,16 @@ cloud-image validation against hand-built fixtures. The Lindbergh tests build
 synthetic EEPROM buffers with correct CRCs (anchored by the loader's
 no-final-XOR CRC32 vector) plus bad-CRC, short-file and cabinet-mode cases,
 a synthetic 2048-byte .crd with the VF5 header, and synthetic .lpl /
-.lindbergh / linuxloader.ini inputs.
+.lindbergh / linuxloader.ini inputs. The card-profile tests cover the five
+fields, the zodiac validation and the old-save blank defaults; the recomp
+tests cover the settings.ini scan (pad_mapping preserved, duplicates kept,
+last-wins, legacy tutorial_done); the VF2 NVRAM tests build a synthetic
+16,384-byte backup1 signed with correct CRCs (anchored by the CRC-16/XMODEM
+"123456789" → 0x31C3 vector) plus bad-CRC, bad-tag and short-file cases and
+a 128-byte EEPROM; the VF3tb NVRAM tests build a synthetic 128 KiB backup
+planting the reference decode (FREE PLAY, 3/3 rounds, HARDEST, demo sound
+OFF, 180/180 energies, stage select OFF, country EXPORT, team 3v3) plus a
+128-byte EEPROM.
 
 ## Files
 
@@ -242,6 +303,9 @@ a synthetic 2048-byte .crd with the VF5 header, and synthetic .lpl /
 - `src/retroarch.ts` — `.lpl` / `.lrtl` parsers (Lindbergh entries tagged)
 - `src/lindbergh.ts` — linuxloader EEPROM / SRAM / .crd / .lindbergh / linuxloader.ini decoders
 - `src/recomp.ts` — `settings.ini` / `log.txt` parsers
+- `src/cards.ts` — the five card profile fields + zodiac validation
+- `src/vf2nvram.ts` — VF2 `backup1` / `eeprom` decoders (settings + assignment CRCs, matches table, ranking)
+- `src/vf3nvram.ts` — VF3tb `backup` / `eeprom` decoders (coin + game assignments only)
 - `src/ra.ts` — RetroAchievements API client
 - `src/cloudflare.ts` — Workers KV client (direct + Worker) + Worker snippet
 - `src/db.ts` — SQLite schema, serial-number counter + backfill

@@ -107,6 +107,51 @@ describe("Cloudflare KV save", () => {
     ).toThrow(/unsupported MIME/);
   });
 
+  test("cards with the five profile fields round-trip; old cards without them still parse", () => {
+    const withProfile = buildCloudPayload({
+      cards: [
+        {
+          id: 1,
+          character: "Vanessa",
+          tracking_number: "VF-0001",
+          country: "USA",
+          favorite_food: "ramen",
+          astro_sign: "Leo",
+          quote: "Ten years too early.",
+          hobby: "arcade runs",
+        },
+      ],
+      matches: [],
+      vfnetCards: [],
+      vfmaniaLinks: [],
+      playtime: [],
+    });
+    const back = parseCloudPayload(JSON.stringify(withProfile));
+    const card = back.cards[0] as Record<string, unknown>;
+    expect(card.country).toBe("USA");
+    expect(card.favorite_food).toBe("ramen");
+    expect(card.astro_sign).toBe("Leo");
+    expect(card.quote).toBe("Ten years too early.");
+    expect(card.hobby).toBe("arcade runs");
+
+    // A v1 save from before the fields existed: no profile keys at all.
+    // The pull restores them as blank (server-side profileFields).
+    const old = parseCloudPayload(
+      JSON.stringify({
+        version: 1,
+        app: "vf-card-manager",
+        exportedAt: new Date().toISOString(),
+        cards: [{ id: 1, character: "Akira", tracking_number: "VF-0001" }],
+        matches: [],
+        vfnetCards: [],
+        vfmaniaLinks: [],
+        playtime: [],
+      }),
+    );
+    expect(old.cards).toHaveLength(1);
+    expect((old.cards[0] as Record<string, unknown>).country).toBeUndefined();
+  });
+
   test("direct KV REST URL shape", () => {
     expect(directKvUrl("acct123", "ns456")).toBe(
       "https://api.cloudflare.com/client/v4/accounts/acct123/storage/kv/namespaces/ns456/values/vf-card-manager-save-v1",

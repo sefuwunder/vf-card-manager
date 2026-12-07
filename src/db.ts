@@ -55,6 +55,22 @@ function ensureCardColumns(db: Database): void {
   add("tracking_number", "tracking_number TEXT");
   add("avatar_file", "avatar_file TEXT NOT NULL DEFAULT ''");
   add("art_file", "art_file TEXT NOT NULL DEFAULT ''");
+  add("country", "country TEXT NOT NULL DEFAULT ''");
+  add("favorite_food", "favorite_food TEXT NOT NULL DEFAULT ''");
+  add("astro_sign", "astro_sign TEXT NOT NULL DEFAULT ''");
+  add("quote", "quote TEXT NOT NULL DEFAULT ''");
+  add("hobby", "hobby TEXT NOT NULL DEFAULT ''");
+}
+
+function ensureRecompColumns(db: Database): void {
+  const cols = new Set(
+    (db.query("PRAGMA table_info(recomps)").all() as Array<{ name: string }>).map((c) => c.name),
+  );
+  if (!cols.has("installed")) {
+    db.exec("ALTER TABLE recomps ADD COLUMN installed INTEGER NOT NULL DEFAULT 0");
+    // Recomps that already have a parsed settings.ini were installed.
+    db.exec("UPDATE recomps SET installed = 1 WHERE settings_json IS NOT NULL");
+  }
 }
 
 function ensureRetroarchColumns(db: Database): void {
@@ -150,6 +166,22 @@ export function openDb(path: string): Database {
       data_json TEXT NOT NULL DEFAULT '{}',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    CREATE TABLE IF NOT EXISTS vf2_nvram (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recomp_id INTEGER NOT NULL REFERENCES recomps(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('eeprom','backup1')),
+      file_name TEXT NOT NULL,
+      data_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS vf3_nvram (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recomp_id INTEGER NOT NULL REFERENCES recomps(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('eeprom','backup')),
+      file_name TEXT NOT NULL,
+      data_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS vfnet_cards (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       file_name TEXT NOT NULL,
@@ -184,6 +216,7 @@ export function openDb(path: string): Database {
   db.exec("PRAGMA foreign_keys = ON;");
   ensureCardColumns(db);
   ensureRetroarchColumns(db);
+  ensureRecompColumns(db);
   backfillTrackingNumbers(db);
   // Seed the default RA game list once.
   const count = db.query("SELECT COUNT(*) AS n FROM ra_games").get() as { n: number };

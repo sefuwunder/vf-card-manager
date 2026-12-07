@@ -112,6 +112,17 @@
       <label>Title <select name="title" id="title-select"></select></label>
       <label>Accent <input type="color" name="accent" value="#c0392b"></label>
       <label>Notes <input name="notes" placeholder="main, style, goals…"></label>
+      <label>🌍 Country <input name="country" placeholder="e.g. USA"></label>
+      <label>🍜 Favorite food <input name="favoriteFood" placeholder="e.g. ramen"></label>
+      <label>✨ Astrological sign <select name="astroSign">
+        <option value="">— none —</option>
+        <option value="Aries">♈ Aries</option><option value="Taurus">♉ Taurus</option><option value="Gemini">♊ Gemini</option>
+        <option value="Cancer">♋ Cancer</option><option value="Leo">♌ Leo</option><option value="Virgo">♍ Virgo</option>
+        <option value="Libra">♎ Libra</option><option value="Scorpio">♏ Scorpio</option><option value="Sagittarius">♐ Sagittarius</option>
+        <option value="Capricorn">♑ Capricorn</option><option value="Aquarius">♒ Aquarius</option><option value="Pisces">♓ Pisces</option>
+      </select></label>
+      <label>💬 Quote <input name="quote" placeholder="a line for the card"></label>
+      <label>🎯 Hobby <input name="hobby" placeholder="e.g. arcade runs"></label>
       <button type="submit" id="card-submit">Add card</button>
       <button type="button" id="card-cancel" class="secondary" hidden>Cancel edit</button>
     </form>
@@ -194,7 +205,7 @@
 
   <section>
     <h2>mr-finster Recomps</h2>
-    <p class="sub">Record which VF recomps are installed. Upload a recomp's <code>settings.ini</code> (tutorial lesson/fighter, completed lessons) or <code>log.txt</code> (session info) to parse it.</p>
+    <p class="sub">Record which VF recomps are installed. Upload a recomp's <code>settings.ini</code> (version, online name/fighter, ROMs folder, language, 3D renderer, volumes, tutorial progress) or <code>log.txt</code> (session info) to parse it — importing a settings.ini marks the recomp installed. Import its <code>eeprom</code> (128 bytes) or <code>backup1</code> (16,384 bytes) to decode the VF2 test-mode settings, game assignment, matches by fighter and ranking. Import a VF3tb <code>eeprom</code> (128 bytes) or <code>backup</code> (131,072 bytes) to decode its coin and game-assignment bytes. Match results still come only from the match log.</p>
     <form id="recomp-form">
       <label>Name <input name="name" required placeholder="vf2-recomp"></label>
       <label>Version <input name="version" placeholder="e.g. 2.1"></label>
@@ -275,7 +286,7 @@
   </section>
 </main>
 <footer>
-  Honest limits: RetroAchievements sync needs your own RA key. VF.Net sync needs a card registered on vfnet.flyca.st (upload the .card there once) — this app never parses .card contents. VFMania has no W/L record. Cloud push/pull is untested against a live Cloudflare account in the lab; the first real sync is yours to verify. VF2 (Saturn) RA game ID is 14565 (verified 2026-12-05). Lindbergh SRAM and .crd player-data blocks are unmapped — shown raw, never guessed. The linuxloader core has no save states or RetroAchievements support.
+  Honest limits: RetroAchievements sync needs your own RA key. VF.Net sync needs a card registered on vfnet.flyca.st (upload the .card there once) — this app never parses .card contents. VFMania has no W/L record. Cloud push/pull is untested against a live Cloudflare account in the lab; the first real sync is yours to verify. VF2 (Saturn) RA game ID is 14565 (verified 2026-12-05). Lindbergh SRAM and .crd player-data blocks are unmapped — shown raw, never guessed. The linuxloader core has no save states or RetroAchievements support. VF2 backup1: coin-chute / credit counters (coins inserted, games played) are not decoded — their offsets are documented in neither the recomp source nor MAME's Model 2 driver; the matches table's first number per cell is read as wins (the recomp source names only the second, the match count); ranking times and the play-time count are raw values, their units not documented. VF3tb backup: only the coin and game-assignment bytes are decoded — the name-like region at 0x1a000, the number-like region at 0x1c000, the words at 0x1E050, the EEPROM cell meanings and the coin counters are unmapped and shown raw.
 </footer>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -338,6 +349,14 @@ function recordBySource(cardId) {
 }
 let VIEW = "access";
 const FLIPPED = new Set();
+function profileLine(c) {
+  const bits = [];
+  if (c.country) bits.push("🌍 " + c.country);
+  if (c.favorite_food) bits.push("🍜 " + c.favorite_food);
+  if (c.astro_sign) bits.push("✨ " + c.astro_sign);
+  if (c.hobby) bits.push("🎯 " + c.hobby);
+  return bits.join(" · ");
+}
 function bbCardHtml(c) {
   const s = c.stats;
   const bySource = recordBySource(c.id);
@@ -345,6 +364,12 @@ function bbCardHtml(c) {
     `<tr><td>${esc(src)}</td><td>${r.win}–${r.loss}</td><td>${formatAvg(r.win, r.win + r.loss)}</td></tr>`).join("");
   const issued = String(c.created_at || "").slice(0, 10) || "—";
   const flipped = FLIPPED.has(c.id) ? " flipped" : "";
+  const profileRows = [
+    ["🌍 Country", c.country],
+    ["🍜 Favorite food", c.favorite_food],
+    ["✨ Astrological sign", c.astro_sign],
+    ["🎯 Hobby", c.hobby],
+  ].filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("");
   return `<div>
     <div class="bbcard${flipped}" data-bbcard="${c.id}">
       <div class="inner">
@@ -361,11 +386,17 @@ function bbCardHtml(c) {
             <span>${s.wins}–${s.losses} · ${formatAvg(s.wins, s.total)}</span>
             <span class="track">${esc(c.tracking_number || "")}</span>
           </div>
+          ${profileLine(c) || c.quote ? `<div class="bbstrip" style="border-top:1px solid var(--line); display:block">
+            ${profileLine(c) ? `<div>${esc(profileLine(c))}</div>` : ""}
+            ${c.quote ? `<div style="color:var(--muted); font-style:italic">“${esc(c.quote)}”</div>` : ""}
+          </div>` : ""}
         </div>
         <div class="bbface back">
           <div class="bbback" style="display:flex; flex-direction:column; height:100%">
             <h4>${esc(c.ring_name || c.character)}</h4>
             <div class="bbtrack">${esc(c.tracking_number || "")} · issued ${esc(issued)} · ${esc(c.character)}</div>
+            ${profileRows ? `<table><tbody>${profileRows}</tbody></table>` : ""}
+            ${c.quote ? `<div class="bbnotes" style="font-style:italic">“${esc(c.quote)}”</div>` : ""}
             <table><thead><tr><th>Source</th><th>W–L</th><th>Avg</th></tr></thead><tbody>
               ${sourceRows || `<tr><td colspan="3">No matches logged yet.</td></tr>`}
               <tr><td><b>Career</b></td><td><b>${s.wins}–${s.losses}</b></td><td><b>${formatAvg(s.wins, s.total)}</b></td></tr>
@@ -497,6 +528,11 @@ function startEdit(c) {
   f.title.value = c.title || "";
   f.accent.value = c.accent || "#c0392b";
   f.notes.value = c.notes || "";
+  f.country.value = c.country || "";
+  f.favoriteFood.value = c.favorite_food || "";
+  f.astroSign.value = c.astro_sign || "";
+  f.quote.value = c.quote || "";
+  f.hobby.value = c.hobby || "";
   $("#card-submit").textContent = "Save changes";
   $("#card-cancel").hidden = false;
   $("#card-edit-info").hidden = false;
@@ -575,6 +611,90 @@ function lindberghHtml(r) {
   }
   return `<div>${head}</div>`;
 }
+function recompSettingsHtml(s) {
+  const progress = Object.entries(s.tutorialProgress || {}).map(([f, lessons]) =>
+    `${esc(f)}: ${lessons.length ? esc(lessons.join(", ")) + " (" + lessons.length + "/12)" : "none"}`).join("<br>");
+  const lines = [
+    ["Settings version", s.settingsVersion],
+    ["Online name", s.onlineName],
+    ["Online fighter", s.onlineFighter],
+    ["ROMs folder", s.romsFolder],
+    ["Language", s.language],
+    ["3D renderer", s.renderer3dLabel],
+    ["Fullscreen", s.fullscreen === null ? null : (s.fullscreen === "1" ? "on" : "off")],
+    ["Volume", s.volume],
+    ["Music volume", s.musicVolume],
+    ["Effects volume", s.effectsVolume],
+  ].filter(([, v]) => v !== null && v !== undefined && v !== "");
+  const entryRows = (s.entries || []).map((e) => `<tr><td>${esc(e.key)}</td><td>${esc(e.value)}</td></tr>`).join("");
+  return `<p class="profile">${lines.map(([k, v]) => esc(k) + ": <b>" + esc(v) + "</b>").join("<br>")}${progress ? "<br>Tutorial progress:<br>" + progress : ""}${(s.padMappings || []).length ? `<br>Pad mappings: ${s.padMappings.length} (see all settings below)` : ""}</p>
+  ${entryRows ? `<details><summary>All parsed settings (${s.entries.length})</summary>
+  <table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${entryRows}</tbody></table></details>` : ""}`;
+}
+function vf2nvramHtml(r) {
+  const d = r.data_json ? JSON.parse(r.data_json) : {};
+  const head = `<b>${esc(r.kind === "eeprom" ? "EEPROM" : "backup1")}</b> <span class="sub">${esc(r.file_name)}</span>
+    <button class="danger" data-del-vf2nvram="${r.id}" style="float:right">Delete</button>`;
+  if (r.kind === "eeprom") {
+    const rows = [];
+    for (let i = 0; i < 64; i += 8) {
+      rows.push(`<tr><td>${String(i).padStart(2, "0")}</td>${(d.cells || []).slice(i, i + 8).map((c) => `<td>${(c ?? 0).toString(16).padStart(4, "0")}</td>`).join("")}</tr>`);
+    }
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      ${head}
+      <p class="profile">93C46 EEPROM · ${esc(d.size)} bytes · 64 cells, raw — the cell meanings are not documented in the recomp source.</p>
+      <table><tbody>${rows.join("")}</tbody></table>
+    </div>`;
+  }
+  const s = d.settings || {};
+  const a = d.assignment || {};
+  const shortNames = ["AKI", "JAC", "SAR", "KAG", "LAU", "JEF", "PAI", "WOL", "SHU", "DUR", "LIO", "MUE"];
+  const matchRows = (d.matchesByFighter || []).map((row, ri) =>
+    `<tr><td><b>${esc(shortNames[ri] || ri)}</b></td>${row.map((cell) =>
+      `<td>${cell.wins || cell.matches ? esc(cell.wins + "/" + cell.matches) : "·"}</td>`).join("")}</tr>`).join("");
+  const rankRows = (d.ranking || []).filter((e) => !e.empty).map((e, i) =>
+    `<tr><td>${i + 1}</td><td>${esc(e.timeRaw)}</td><td>${esc(e.initials || "—")}</td><td>${esc(e.fighterName || ("#" + e.fighter))}</td></tr>`).join("");
+  return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    ${head}
+    <p class="profile">backup1 · ${esc(d.size)} bytes · Test-mode settings: <b>${s.valid ? "valid" : "INVALID (bad CRC or tag)"}</b>${s.valid ? ` · coin: <b>${s.freePlay ? "FREE PLAY" : "option " + (s.coinSetting + 1) + " (0x" + s.coinSetting.toString(16).padStart(2, "0") + ")"}</b>` : ""}<br>
+    Game assignment: <b>${a.valid ? "valid" : "INVALID (bad CRC)"}</b>${a.valid ? ` · ${a.matchCount1P}P / ${a.matchCountVS} VS rounds to win · ${esc(a.difficultyName || "?")} · ring ${a.ringWidth ? a.ringWidth * 100 : "?"} · energies ${a.energy1P}/${a.energyVS}${a.energy1P !== a.expectedEnergy1P || a.energyVS !== a.expectedEnergyVS ? ` (difficulty set says ${a.expectedEnergy1P}/${a.expectedEnergyVS})` : ""}<br>
+    Advertise sound: ${a.advertiseSound ? "on" : "OFF"} · Continue: ${a.continues ? "on" : "OFF"} · Version: ${a.version21 ? "2.1" : "2.0"} · VS finish: ${a.vsFinish ? "ON" : "off"}` : ""}<br>
+    Play-time count (raw, units not documented): <b>${esc(d.playTimeRaw ?? "—")}</b></p>
+    <details><summary>Matches by fighter — wins / matches, rows P1, columns P2</summary>
+    <table><thead><tr><th>P1 \ P2</th>${shortNames.map((n) => `<th>${n}</th>`).join("")}</tr></thead><tbody>${matchRows}</tbody></table>
+    <p class="sub">The first number per cell is read as P1's wins against that P2; the recomp source names only the second number (the match count). An uninitialized board reads 65535 per cell.</p></details>
+    ${rankRows ? `<details><summary>Ranking (top times)</summary>
+    <table><thead><tr><th>#</th><th>Time (raw)</th><th>Initials</th><th>Fighter</th></tr></thead><tbody>${rankRows}</tbody></table>
+    <p class="sub">Ranking times are raw values — their units are not documented in the recomp source.</p></details>` : `<p class="empty">No ranking entries stored yet.</p>`}
+    <p class="sub">Coin-chute / credit counters (coins inserted, games played) are not decoded — their offsets are documented in neither the recomp source nor MAME's Model 2 driver.</p>
+  </div>`;
+}
+function vf3nvramHtml(r) {
+  const d = r.data_json ? JSON.parse(r.data_json) : {};
+  const head = `<b>${esc(r.kind === "eeprom" ? "EEPROM" : "backup")}</b> <span class="sub">${esc(r.file_name)}</span>
+    <button class="danger" data-del-vf3nvram="${r.id}" style="float:right">Delete</button>`;
+  if (r.kind === "eeprom") {
+    const rows = [];
+    for (let i = 0; i < 64; i += 8) {
+      rows.push(`<tr><td>${String(i).padStart(2, "0")}</td>${(d.cells || []).slice(i, i + 8).map((c) => `<td>${(c ?? 0).toString(16).padStart(4, "0")}</td>`).join("")}</tr>`);
+    }
+    return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+      ${head}
+      <p class="profile">93C46 EEPROM · ${esc(d.size)} bytes · 64 cells, raw — the cell meanings are not documented in the recomp source.</p>
+      <table><tbody>${rows.join("")}</tbody></table>
+    </div>`;
+  }
+  return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
+    ${head}
+    <p class="profile">VF3tb backup · ${esc(d.size)} bytes · Coin: <b>${d.freePlay ? "FREE PLAY" : "setting " + esc(d.coinSetting ?? "?")}</b> · credits ${esc(d.credits ?? "—")} · free_play byte ${esc(d.freePlayByte ?? "—")}<br>
+    Rounds to win: <b>${esc(d.rounds1P ?? "?")}P / ${esc(d.roundsVS ?? "?")} VS</b> · Difficulty: <b>${esc(d.difficultyName || "?")}</b> · Demo sound: <b>${d.demoSoundOn === null ? "—" : d.demoSoundOn ? "ON" : "OFF"}</b><br>
+    Energies: CPU <b>${esc(d.energyCpu ?? "—")}</b> / VS <b>${esc(d.energyVs ?? "—")}</b> · Stage select: <b>${esc(d.stageSelectName || "?")}</b> · Country: <b>${esc(d.countryName || "?")}</b> · Team mode: <b>${esc(d.teamModeName || "?")}</b></p>
+    ${d.nameRegionHex ? `<details><summary>0x1a000 — name-like region, raw (first 256 bytes, unmapped)</summary>${hexBlock(d.nameRegionHex)}</details>` : ""}
+    ${d.numberRegionHex ? `<details><summary>0x1c000 — number-like region, raw (first 256 bytes, unmapped)</summary>${hexBlock(d.numberRegionHex)}</details>` : ""}
+    ${d.wordsHex ? `<details><summary>0x1E050 — words, raw (unmapped)</summary>${hexBlock(d.wordsHex)}</details>` : ""}
+    <p class="sub">Coin counters are not decoded — their offsets are not documented in the recomp source.</p>
+  </div>`;
+}
 function render() {
   const st = STATE;
   $("#rank-select").innerHTML = st.meta.ranks.map((r) => `<option>${esc(r)}</option>`).join("");
@@ -606,6 +726,8 @@ function render() {
         <div class="rank">${esc(c.rank)}${c.title ? " · " + esc(c.title) : ""}</div>
         <div class="stats">${esc(statsLine(c.stats))}</div>
         <div class="stats">Playtime: ${esc(fmtPlaytime(c.playtime_seconds))}</div>
+        ${profileLine(c) ? `<div class="stats">${esc(profileLine(c))}</div>` : ""}
+        ${c.quote ? `<div class="notes" style="font-style:italic">“${esc(c.quote)}”</div>` : ""}
         ${c.notes ? `<div class="notes">${esc(c.notes)}</div>` : ""}
         <div class="actions">
           <button data-win="${c.id}">+ Win</button>
@@ -671,14 +793,28 @@ function render() {
   $("#recomps").innerHTML = st.recomps.map((r) => {
     const settings = r.settings_json ? JSON.parse(r.settings_json) : null;
     const log = r.log_summary ? JSON.parse(r.log_summary) : null;
+    const nvram = (st.vf2nvram || []).filter((n) => n.recomp_id === r.id);
+    const nvram3 = (st.vf3nvram || []).filter((n) => n.recomp_id === r.id);
     return `<div style="border-top:1px solid var(--line); padding-top:10px; margin-top:10px">
-      <b>${esc(r.name)}</b> ${r.version ? esc(r.version) : ""} ${r.path ? `<span class="sub">${esc(r.path)}</span>` : ""} ${r.notes ? `<span class="sub">— ${esc(r.notes)}</span>` : ""}
+      <b>${esc(r.name)}</b> ${r.version ? esc(r.version) : ""} ${r.path ? `<span class="sub">${esc(r.path)}</span>` : ""} ${r.notes ? `<span class="sub">— ${esc(r.notes)}</span>` : ""} ${r.installed ? `<span class="sub">· <b>installed</b></span>` : `<span class="sub">· not installed yet — import its settings.ini</span>`}
       <button class="danger" data-del-recomp="${r.id}" style="float:right">Delete</button>
-      ${settings ? `<p class="profile">Tutorial: lesson ${esc(settings.tutorialLesson ?? "—")}, fighter ${esc(settings.tutorialFighter ?? "—")}, done: ${esc(Object.entries(settings.tutorialDone).map(([f, v]) => f + "=" + v).join(", ") || "none")}${Object.keys(settings.other).length ? " · other: " + esc(Object.entries(settings.other).map(([k, v]) => k + "=" + v).join(", ")) : ""}</p>` : ""}
+      ${settings ? recompSettingsHtml(settings) : `<p class="empty">No settings.ini parsed yet.</p>`}
       ${log ? `<p class="profile">log.txt: ${esc(log.lines)} lines${log.tutorialMentions.length ? " · tutorial: " + esc(log.tutorialMentions.join(" | ")) : ""}${log.rendererLines.length ? " · " + esc(log.rendererLines.join(" | ")) : ""}</p>` : ""}
+      ${nvram.map((n) => vf2nvramHtml(n)).join("")}
+      ${nvram3.map((n) => vf3nvramHtml(n)).join("")}
       <form data-recomp-upload="${r.id}" style="margin-top:6px">
         <label>Parse <input type="file" name="file" accept=".ini,.txt" required></label>
         <button type="submit" class="secondary">Upload settings.ini / log.txt</button>
+      </form>
+      <form data-nvram-upload="${r.id}" style="margin-top:6px">
+        <label>NVRAM <input type="file" name="file" accept=".bin" required></label>
+        <button type="submit" class="secondary">Import EEPROM / backup1</button>
+        <span class="sub">EEPROM is 128 bytes, backup1 is 16,384 — the size tells them apart. Match results still come only from the match log.</span>
+      </form>
+      <form data-vf3nvram-upload="${r.id}" style="margin-top:6px">
+        <label>VF3tb NVRAM <input type="file" name="file" accept=".bin" required></label>
+        <button type="submit" class="secondary">Import VF3tb EEPROM / backup</button>
+        <span class="sub">EEPROM is 128 bytes, backup is 131,072 — the size tells them apart. Only the coin and game-assignment bytes are decoded; the rest is shown raw.</span>
       </form></div>`;
   }).join("");
 
@@ -743,6 +879,8 @@ document.addEventListener("click", async (e) => {
     else if (ds.delRetro) { await api("/api/retroarch/" + ds.delRetro, { method: "DELETE" }); await load(); }
     else if (ds.delLindbergh) { await api("/api/lindbergh/" + ds.delLindbergh, { method: "DELETE" }); await load(); }
     else if (ds.delRecomp) { await api("/api/recomps/" + ds.delRecomp, { method: "DELETE" }); await load(); }
+    else if (ds.delVf2nvram) { await api("/api/vf2nvram/" + ds.delVf2nvram, { method: "DELETE" }); await load(); }
+    else if (ds.delVf3nvram) { await api("/api/vf3nvram/" + ds.delVf3nvram, { method: "DELETE" }); await load(); }
     else if (ds.delVfnet) { await api("/api/vfnet/cards/" + ds.delVfnet, { method: "DELETE" }); await load(); }
     else if (ds.delVfmania) { if (confirm("Disconnect this VFMania profile?")) { await api("/api/vfmania/" + ds.delVfmania, { method: "DELETE" }); await load(); } }
     else if (ds.vfnetSync) { t.disabled = true; t.textContent = "Syncing…"; try { const r = await postJson("/api/vfnet/cards/" + ds.vfnetSync + "/sync", {}); msg("#vfnet-msg", "Synced " + (r.profile.ringName || r.profile.cardId) + " from VF.Net.", true); } catch (err2) { msg("#vfnet-msg", err2.message, false); } await load(); }
@@ -828,13 +966,14 @@ document.addEventListener("submit", async (e) => {
   const fail = (m) => msg(f.id ? "#" + f.id.replace("-form", "-msg") : "#recomp-msg", m, false);
   try {
     if (f.id === "card-form") {
+      const profile = { country: get("country"), favoriteFood: get("favoriteFood"), astroSign: get("astroSign"), quote: get("quote"), hobby: get("hobby") };
       if (EDIT_ID) {
-        await api("/api/cards/" + EDIT_ID, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes") }) });
+        await api("/api/cards/" + EDIT_ID, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes"), ...profile }) });
         msg("#card-msg", "Card updated.", true);
         cancelEdit();
         await load();
       } else {
-        const r = await postJson("/api/cards", { character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes") });
+        const r = await postJson("/api/cards", { character: get("character"), ringName: get("ringName"), rank: get("rank"), title: get("title"), accent: get("accent"), notes: get("notes"), ...profile });
         msg("#card-msg", "Card added" + (r.trackingNumber ? " (" + r.trackingNumber + ")." : "."), true);
         f.reset();
         await load();
@@ -885,6 +1024,20 @@ document.addEventListener("submit", async (e) => {
       const r = await res.json();
       if (!res.ok) throw new Error(r.error || "HTTP " + res.status);
       msg("#recomp-msg", `Parsed ${r.kind}.`, true); await load();
+    } else if (f.dataset && f.dataset.nvramUpload) {
+      const file = fd.get("file");
+      const up = new FormData(); up.append("file", file);
+      const res = await fetch("/api/recomps/" + f.dataset.nvramUpload + "/nvram", { method: "POST", body: up });
+      const r = await res.json();
+      if (!res.ok) throw new Error(r.error || "HTTP " + res.status);
+      msg("#recomp-msg", `Imported ${r.kind} (${file.name}).`, true); await load();
+    } else if (f.dataset && f.dataset.vf3nvramUpload) {
+      const file = fd.get("file");
+      const up = new FormData(); up.append("file", file);
+      const res = await fetch("/api/recomps/" + f.dataset.vf3nvramUpload + "/vf3nvram", { method: "POST", body: up });
+      const r = await res.json();
+      if (!res.ok) throw new Error(r.error || "HTTP " + res.status);
+      msg("#recomp-msg", `Imported VF3tb ${r.kind} (${file.name}).`, true); await load();
     } else if (f.id === "vfnet-form") {
       await postJson("/api/vfnet/cards", { fileName: get("fileName"), fileSize: +get("fileSize") || 0, gameVersion: +get("gameVersion"), playerId: get("playerId") });
       msg("#vfnet-msg", "Card registered (name + size only).", true); f.reset(); await load();

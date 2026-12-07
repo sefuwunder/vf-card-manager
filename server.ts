@@ -33,6 +33,9 @@ import {
   dvpFromFileName,
 } from "./src/lindbergh";
 import { parseSettingsIni, parseRecompLog } from "./src/recomp";
+import { profileFields, isValidSign } from "./src/cards";
+import { decodeVf2Backup, decodeVf2Eeprom, vf2NvramKind } from "./src/vf2nvram";
+import { decodeVf3Backup, decodeVf3Eeprom, vf3NvramKind } from "./src/vf3nvram";
 import {
   raGetUserSummary,
   raGetGameProgress,
@@ -108,6 +111,23 @@ function num(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/** The five profile fields of a card request body (camelCase, like ringName). */
+function bodyProfile(b: Json): {
+  country: string;
+  favoriteFood: string;
+  astroSign: string;
+  quote: string;
+  hobby: string;
+} {
+  return {
+    country: str(b.country),
+    favoriteFood: str(b.favoriteFood),
+    astroSign: str(b.astroSign),
+    quote: str(b.quote),
+    hobby: str(b.hobby),
+  };
+}
+
 // ---------------------------------------------------------------- state
 
 function getState() {
@@ -172,6 +192,8 @@ function getState() {
     retroarch: db.query("SELECT * FROM retroarch_records ORDER BY label").all(),
     lindbergh: db.query("SELECT * FROM lindbergh_records ORDER BY file_name").all(),
     recomps: db.query("SELECT * FROM recomps ORDER BY name").all(),
+    vf2nvram: db.query("SELECT * FROM vf2_nvram ORDER BY file_name").all(),
+    vf3nvram: db.query("SELECT * FROM vf3_nvram ORDER BY file_name").all(),
     vfnetCards: db.query("SELECT * FROM vfnet_cards ORDER BY file_name").all(),
     vfmania: db.query("SELECT * FROM vfmania_links ORDER BY username").all(),
     cloud: {
@@ -309,10 +331,12 @@ async function handle(req: Request): Promise<Response> {
     if (!isValidRank(rank)) return err(`Unknown rank: ${rank}`);
     const title = str(b.title);
     if (title && !ALL_TITLES.includes(title)) return err(`Unknown title: ${title}`);
+    const profile = bodyProfile(b);
+    if (!isValidSign(profile.astroSign)) return err(`Unknown astrological sign: ${profile.astroSign}`);
     const trackingNumber = nextTrackingNumber(db);
     const id = db
       .query(
-        "INSERT INTO cards (tracking_number, character, ring_name, rank, title, accent, notes, playtime_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO cards (tracking_number, character, ring_name, rank, title, accent, notes, playtime_seconds, country, favorite_food, astro_sign, quote, hobby) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
       .run(
         trackingNumber,
@@ -323,6 +347,11 @@ async function handle(req: Request): Promise<Response> {
         str(b.accent, "#c0392b") || "#c0392b",
         str(b.notes),
         num(b.playtimeSeconds),
+        profile.country.trim(),
+        profile.favoriteFood.trim(),
+        profile.astroSign,
+        profile.quote.trim(),
+        profile.hobby.trim(),
       ).lastInsertRowid;
     return json({ ok: true, id, trackingNumber });
   }
@@ -336,10 +365,12 @@ async function handle(req: Request): Promise<Response> {
     if (!isValidRank(String(rank))) return err(`Unknown rank: ${rank}`);
     const title = b.title === undefined ? cur.title : str(b.title);
     if (title && !ALL_TITLES.includes(title)) return err(`Unknown title: ${title}`);
+    const astroSign = b.astroSign === undefined ? cur.astro_sign : str(b.astroSign);
+    if (!isValidSign(String(astroSign))) return err(`Unknown astrological sign: ${astroSign}`);
     // tracking_number is assigned at creation and PATCH never touches it —
     // any value sent in the body is ignored.
     db.query(
-      "UPDATE cards SET character = ?, ring_name = ?, rank = ?, title = ?, accent = ?, notes = ?, playtime_seconds = ?, updated_at = datetime('now') WHERE id = ?",
+      "UPDATE cards SET character = ?, ring_name = ?, rank = ?, title = ?, accent = ?, notes = ?, playtime_seconds = ?, country = ?, favorite_food = ?, astro_sign = ?, quote = ?, hobby = ?, updated_at = datetime('now') WHERE id = ?",
     ).run(
       b.character === undefined ? cur.character : str(b.character).trim(),
       b.ringName === undefined ? cur.ring_name : str(b.ringName).trim(),
@@ -348,6 +379,11 @@ async function handle(req: Request): Promise<Response> {
       b.accent === undefined ? cur.accent : str(b.accent) || "#c0392b",
       b.notes === undefined ? cur.notes : str(b.notes),
       b.playtimeSeconds === undefined ? cur.playtime_seconds : num(b.playtimeSeconds),
+      b.country === undefined ? cur.country : str(b.country).trim(),
+      b.favoriteFood === undefined ? cur.favorite_food : str(b.favoriteFood).trim(),
+      b.astroSign === undefined ? cur.astro_sign : str(b.astroSign),
+      b.quote === undefined ? cur.quote : str(b.quote).trim(),
+      b.hobby === undefined ? cur.hobby : str(b.hobby).trim(),
       id,
     );
     return json({ ok: true });
@@ -452,6 +488,11 @@ async function handle(req: Request): Promise<Response> {
       losses: stats.losses,
       winRate: stats.winRate,
       notes: card.notes,
+      country: card.country ?? "",
+      favoriteFood: card.favorite_food ?? "",
+      astroSign: card.astro_sign ?? "",
+      quote: card.quote ?? "",
+      hobby: card.hobby ?? "",
     };
     return new Response(JSON.stringify(doc, null, 2), {
       headers: {
@@ -762,12 +803,89 @@ async function handle(req: Request): Promise<Response> {
     const text = await file.text();
     if (/\.ini$/i.test(file.name)) {
       const parsed = parseSettingsIni(text);
-      db.query("UPDATE recomps SET settings_json = ? WHERE id = ?").run(JSON.stringify(parsed), id);
+      // A settings.ini only exists on an installed recomp.
+      db.query("UPDATE recomps SET settings_json = ?, installed = 1 WHERE id = ?").run(JSON.stringify(parsed), id);
       return json({ ok: true, kind: "settings.ini", parsed });
     }
     const parsed = parseRecompLog(text);
     db.query("UPDATE recomps SET log_summary = ? WHERE id = ?").run(JSON.stringify(parsed), id);
     return json({ ok: true, kind: "log.txt", parsed });
+  }
+
+  // ---- VF2 NVRAM (EEPROM / backup1) import, per recomp
+  // The two files are told apart by exact size: EEPROM 128 bytes (the
+  // 93C46's 64 cells), backup1 16,384 bytes. Anything else is refused
+  // with the sizes, not guessed at.
+  const nvramUpload = path.match(/^\/api\/recomps\/(\d+)\/nvram$/);
+  if (nvramUpload && method === "POST") {
+    const id = Number(nvramUpload[1]);
+    if (!db.query("SELECT id FROM recomps WHERE id = ?").get(id)) return err("Recomp not found.", 404);
+    const form = await req.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) return err("Choose an EEPROM (128 bytes) or backup1 (16,384 bytes) file.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const kind = vf2NvramKind(bytes.length);
+    if (!kind) {
+      return err(
+        `${file.name} is ${bytes.length} bytes — neither a VF2 EEPROM (128 bytes) nor a backup1 (16,384 bytes).`,
+      );
+    }
+    const decoded = kind === "eeprom" ? decodeVf2Eeprom(bytes) : decodeVf2Backup(bytes);
+    db.query("DELETE FROM vf2_nvram WHERE recomp_id = ? AND kind = ? AND file_name = ?").run(
+      id,
+      kind,
+      file.name,
+    );
+    db.query("INSERT INTO vf2_nvram (recomp_id, kind, file_name, data_json) VALUES (?, ?, ?, ?)").run(
+      id,
+      kind,
+      file.name,
+      JSON.stringify(decoded),
+    );
+    return json({ ok: true, kind, decoded });
+  }
+  const nvramDel = path.match(/^\/api\/vf2nvram\/(\d+)$/);
+  if (nvramDel && method === "DELETE") {
+    db.query("DELETE FROM vf2_nvram WHERE id = ?").run(Number(nvramDel[1]));
+    return json({ ok: true });
+  }
+
+  // ---- VF3tb NVRAM (EEPROM / backup) import, per recomp
+  // Same shape as the VF2 import: the two files are told apart by exact
+  // size — EEPROM 128 bytes (the 93C46's 64 cells), backup 131,072 bytes.
+  // There are no backup1 files for this recomp.
+  const vf3Upload = path.match(/^\/api\/recomps\/(\d+)\/vf3nvram$/);
+  if (vf3Upload && method === "POST") {
+    const id = Number(vf3Upload[1]);
+    if (!db.query("SELECT id FROM recomps WHERE id = ?").get(id)) return err("Recomp not found.", 404);
+    const form = await req.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) return err("Choose an EEPROM (128 bytes) or backup (131,072 bytes) file.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const kind = vf3NvramKind(bytes.length);
+    if (!kind) {
+      return err(
+        `${file.name} is ${bytes.length} bytes — neither a VF3tb EEPROM (128 bytes) nor a backup (131,072 bytes).`,
+      );
+    }
+    const decoded = kind === "eeprom" ? decodeVf3Eeprom(bytes) : decodeVf3Backup(bytes);
+    db.query("DELETE FROM vf3_nvram WHERE recomp_id = ? AND kind = ? AND file_name = ?").run(
+      id,
+      kind,
+      file.name,
+    );
+    db.query("INSERT INTO vf3_nvram (recomp_id, kind, file_name, data_json) VALUES (?, ?, ?, ?)").run(
+      id,
+      kind,
+      file.name,
+      JSON.stringify(decoded),
+    );
+    return json({ ok: true, kind, decoded });
+  }
+  const vf3Del = path.match(/^\/api\/vf3nvram\/(\d+)$/);
+  if (vf3Del && method === "DELETE") {
+    db.query("DELETE FROM vf3_nvram WHERE id = ?").run(Number(vf3Del[1]));
+    return json({ ok: true });
   }
 
   // ---- Flycast VF.Net
@@ -943,8 +1061,8 @@ async function handle(req: Request): Promise<Response> {
       .filter(Boolean)
       .join("\n");
     const newId = db
-      .query("INSERT INTO cards (tracking_number, character, ring_name, rank, title, accent, notes) VALUES (?, ?, ?, ?, ?, '', '#c0392b', ?)")
-      .run(nextTrackingNumber(db), character, String(p.inGameId ?? p.username), isValidRank(rank) ? rank : "10th Kyu", notes).lastInsertRowid;
+      .query("INSERT INTO cards (tracking_number, character, ring_name, rank, title, accent, notes, country, quote) VALUES (?, ?, ?, ?, '', '#c0392b', ?, ?, ?)")
+      .run(nextTrackingNumber(db), character, String(p.inGameId ?? p.username), isValidRank(rank) ? rank : "10th Kyu", notes, String(p.region ?? ""), String(p.tagline ?? "")).lastInsertRowid;
     return json({ ok: true, id: newId });
   }
 
@@ -1022,10 +1140,11 @@ async function handle(req: Request): Promise<Response> {
         db.query("DELETE FROM vfmania_links").run();
         db.query("DELETE FROM retroarch_records").run();
         const cardIns = db.query(
-          "INSERT INTO cards (id, tracking_number, character, ring_name, rank, title, accent, notes, playtime_seconds, avatar_file, art_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, ?)",
+          "INSERT INTO cards (id, tracking_number, character, ring_name, rank, title, accent, notes, playtime_seconds, country, favorite_food, astro_sign, quote, hobby, avatar_file, art_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, ?)",
         );
         for (const c of payload.cards as Array<Record<string, unknown>>) {
-          cardIns.run(c.id, c.tracking_number ?? null, c.character, c.ring_name ?? "", c.rank ?? "10th Kyu", c.title ?? "", c.accent ?? "#c0392b", c.notes ?? "", c.playtime_seconds ?? 0, c.created_at ?? new Date().toISOString(), c.updated_at ?? new Date().toISOString());
+          const profile = profileFields(c);
+          cardIns.run(c.id, c.tracking_number ?? null, c.character, c.ring_name ?? "", c.rank ?? "10th Kyu", c.title ?? "", c.accent ?? "#c0392b", c.notes ?? "", c.playtime_seconds ?? 0, profile.country, profile.favoriteFood, profile.astroSign, profile.quote, profile.hobby, c.created_at ?? new Date().toISOString(), c.updated_at ?? new Date().toISOString());
         }
         const matchIns = db.query(
           "INSERT INTO matches (id, card_id, result, source, opponent, note, played_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
