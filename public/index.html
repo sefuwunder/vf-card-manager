@@ -122,7 +122,7 @@
         <option value="Capricorn">♑ Capricorn</option><option value="Aquarius">♒ Aquarius</option><option value="Pisces">♓ Pisces</option>
       </select></label>
       <label>💬 Quote <input name="quote" placeholder="a line for the card"></label>
-      <label>🎯 Hobby <input name="hobby" placeholder="e.g. arcade runs"></label>
+      <label>🎨 Hobby <input name="hobby" placeholder="e.g. arcade runs"></label>
       <button type="submit" id="card-submit">Add card</button>
       <button type="button" id="card-cancel" class="secondary" hidden>Cancel edit</button>
     </form>
@@ -354,7 +354,7 @@ function profileLine(c) {
   if (c.country) bits.push("🌍 " + c.country);
   if (c.favorite_food) bits.push("🍜 " + c.favorite_food);
   if (c.astro_sign) bits.push("✨ " + c.astro_sign);
-  if (c.hobby) bits.push("🎯 " + c.hobby);
+  if (c.hobby) bits.push("🎨 " + c.hobby);
   return bits.join(" · ");
 }
 function bbCardHtml(c) {
@@ -368,7 +368,7 @@ function bbCardHtml(c) {
     ["🌍 Country", c.country],
     ["🍜 Favorite food", c.favorite_food],
     ["✨ Astrological sign", c.astro_sign],
-    ["🎯 Hobby", c.hobby],
+    ["🎨 Hobby", c.hobby],
   ].filter(([, v]) => v).map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("");
   return `<div>
     <div class="bbcard${flipped}" data-bbcard="${c.id}">
