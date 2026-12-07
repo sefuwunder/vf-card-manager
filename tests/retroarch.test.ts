@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { parseLpl, parseLrtl, formatPlaytime, isVfEntry } from "../src/retroarch";
+import { parseLpl, parseLrtl, formatPlaytime, isVfEntry, resolveVfShortId } from "../src/retroarch";
 import { parseSettingsIni, parseRecompLog } from "../src/recomp";
 
 describe("RetroArch .lpl", () => {
@@ -64,6 +64,68 @@ describe("RetroArch .lrtl", () => {
     expect(record.label).toBe("Virtua Fighter 2 (USA)");
     expect(record.playtimeSeconds).toBe(12 * 3600 + 34 * 60 + 56);
     expect(record.lastPlayed).toBe("2026-12-01 20:00:00");
+    expect(record.isLindbergh).toBe(false);
+  });
+
+  test("vf5.lrtl: short id resolves to Virtua Fighter 5, tagged Lindbergh", () => {
+    // The user's own file (~/workspace/user/files/vf5.lrtl): a linuxloader
+    // play log named by short game id, not by full title.
+    const { record } = parseLrtl(
+      JSON.stringify({
+        version: "1.0",
+        runtime: "1:18:05",
+        last_played: "2026-12-07 09:01:09",
+      }),
+      "vf5.lrtl",
+    );
+    expect(record.label).toBe("Virtua Fighter 5");
+    expect(record.playtimeSeconds).toBe(4685);
+    expect(record.lastPlayed).toBe("2026-12-07 09:01:09");
+    expect(record.isLindbergh).toBe(true);
+    expect(isVfEntry(record.label)).toBe(true);
+  });
+
+  test("a genuinely non-VF short name is still not a VF entry", () => {
+    const { record } = parseLrtl(
+      JSON.stringify({ version: "1.0", runtime: "0:05:00", last_played: "2026-12-07 09:00:00" }),
+      "sonic.lrtl",
+    );
+    expect(record.label).toBe("sonic");
+    expect(record.isLindbergh).toBe(false);
+    expect(isVfEntry(record.label)).toBe(false);
+  });
+});
+
+describe("resolveVfShortId", () => {
+  test("every known short id maps to its display label", () => {
+    expect(resolveVfShortId("vf")).toEqual({ label: "Virtua Fighter", isLindbergh: false });
+    expect(resolveVfShortId("vf1")).toEqual({ label: "Virtua Fighter", isLindbergh: false });
+    expect(resolveVfShortId("vf2")).toEqual({ label: "Virtua Fighter 2", isLindbergh: false });
+    expect(resolveVfShortId("vf3")).toEqual({ label: "Virtua Fighter 3", isLindbergh: false });
+    expect(resolveVfShortId("vf3tb")).toEqual({ label: "Virtua Fighter 3tb", isLindbergh: false });
+    expect(resolveVfShortId("vf4")).toEqual({ label: "Virtua Fighter 4", isLindbergh: false });
+    expect(resolveVfShortId("vf5")).toEqual({ label: "Virtua Fighter 5", isLindbergh: true });
+    expect(resolveVfShortId("vf5r")).toEqual({ label: "Virtua Fighter 5 R", isLindbergh: true });
+    expect(resolveVfShortId("vf5fs")).toEqual({
+      label: "Virtua Fighter 5 Final Showdown",
+      isLindbergh: true,
+    });
+  });
+
+  test("case-insensitive, with region/revision suffixes", () => {
+    expect(resolveVfShortId("VF5 (USA)")).toEqual({ label: "Virtua Fighter 5", isLindbergh: true });
+    expect(resolveVfShortId("vf5fs-rev-a")).toEqual({
+      label: "Virtua Fighter 5 Final Showdown",
+      isLindbergh: true,
+    });
+    expect(resolveVfShortId("VF2")).toEqual({ label: "Virtua Fighter 2", isLindbergh: false });
+  });
+
+  test("unknown ids resolve to null", () => {
+    expect(resolveVfShortId("sonic")).toBeNull();
+    expect(resolveVfShortId("vf51")).toBeNull();
+    expect(resolveVfShortId("Virtua Fighter 5")).toBeNull();
+    expect(resolveVfShortId("")).toBeNull();
   });
 });
 

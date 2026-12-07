@@ -93,6 +93,12 @@ Upload `.lpl` playlist files and `.lrtl` runtime logs. Virtua Fighter entries
 only — everything else is reported as skipped. Playtime and last played are
 imported; link a record to a card to count its playtime on that card.
 Entries from the `linuxloader` core (Sega Lindbergh) are tagged as such.
+A `.lrtl` carries no game label or core info, so its label comes from the
+file name: full titles ("Virtua Fighter 2 (USA)") pass as-is, and short
+game ids are recognised too — vf/vf1 → Virtua Fighter, vf2, vf3, vf3tb,
+vf4, vf5 → Virtua Fighter 5, vf5r → VF5 R, vf5fs → VF5 Final Showdown
+(case-insensitive, with region/revision suffixes, e.g. "VF5 (USA)",
+"vf5fs-rev-a"). The vf5 family is tagged as Lindbergh.
 
 ### Sega Lindbergh (linuxloader core)
 

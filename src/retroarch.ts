@@ -10,6 +10,15 @@
 //     play_count?, state_slot? }
 // Only Virtua Fighter entries are imported; everything else is reported
 // as skipped, never stored.
+//
+// A .lrtl carries no core info and no game label — the label comes from
+// the file name, and linuxloader content is named by short game id
+// (e.g. vf5), not "Virtua Fighter 5". Short ids are recognised by
+// resolveVfShortId and mapped to display labels; the vf5 family
+// (vf5/vf5r/vf5fs) is tagged isLindbergh, as it runs on the linuxloader
+// core.
+
+import { identifyLindberghGame } from "./lindbergh";
 
 export interface RetroArchRecord {
   label: string;
@@ -24,6 +33,43 @@ export interface RetroArchRecord {
 
 export function isVfEntry(label: string, extra = ""): boolean {
   return /virtua\s*fighter/i.test(`${label} ${extra}`);
+}
+
+/** Short game ids (as in a .lrtl file name) -> display label. */
+const VF_SHORT_LABELS: Record<string, string> = {
+  vf: "Virtua Fighter",
+  vf1: "Virtua Fighter",
+  vf2: "Virtua Fighter 2",
+  vf3: "Virtua Fighter 3",
+  vf3tb: "Virtua Fighter 3tb",
+  vf4: "Virtua Fighter 4",
+};
+
+/** The vf5 family's short ids — their labels come from lindbergh.ts. */
+const VF5_SHORT_IDS = ["vf5", "vf5r", "vf5fs"];
+
+/**
+ * Resolve a .lrtl file basename (no directory, no extension) to a VF
+ * display label, or null when it is not a known VF short id. The id is
+ * matched case-insensitively on the leading token, so region suffixes
+ * ("VF5 (USA)") and revision suffixes ("vf5fs-rev-a") are accepted.
+ */
+export function resolveVfShortId(
+  basename: string,
+): { label: string; isLindbergh: boolean } | null {
+  const token = basename
+    .toLowerCase()
+    .replace(/\.lrtl$/i, "")
+    .split(/[\s(_\-.]+/)[0];
+  if (!token) return null;
+  if (VF5_SHORT_IDS.includes(token)) {
+    const label = identifyLindberghGame(token);
+    if (label) return { label, isLindbergh: true };
+    return null;
+  }
+  const label = VF_SHORT_LABELS[token];
+  if (label) return { label, isLindbergh: false };
+  return null;
 }
 
 /** A playlist entry belongs to the linuxloader core when its core path or db name says Lindbergh. */
@@ -111,17 +157,20 @@ export function parseLrtl(text: string, sourceFile: string): LrtlResult {
   if (parts.length === 3) seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
   else if (parts.length === 2) seconds = parts[0] * 60 + parts[1];
   else if (parts.length === 1) seconds = parts[0];
-  const label = sourceFile.replace(/\.lrtl$/i, "").split(/[\\/]/).pop() || "Unknown";
+  const rawLabel = sourceFile.replace(/\.lrtl$/i, "").split(/[\\/]/).pop() || "Unknown";
+  // Short ids resolve to display labels ("vf5" -> "Virtua Fighter 5");
+  // anything else keeps its file-name label and the server's VF filter
+  // decides whether it is imported.
+  const resolved = resolveVfShortId(rawLabel);
   return {
     record: {
-      label,
+      label: resolved?.label ?? rawLabel,
       coreName: null,
       path: null,
       playtimeSeconds: seconds,
       lastPlayed: obj.last_played ? String(obj.last_played) : null,
       sourceFile,
-      // A .lrtl carries no core info, so a Lindbergh runtime log cannot be told apart here.
-      isLindbergh: false,
+      isLindbergh: resolved?.isLindbergh ?? false,
     },
   };
 }

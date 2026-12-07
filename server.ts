@@ -645,7 +645,7 @@ async function handle(req: Request): Promise<Response> {
             continue;
           }
           db.query("DELETE FROM retroarch_records WHERE source_file = ?").run(file.name);
-          insert.run(record.label, record.coreName, record.path, record.playtimeSeconds, record.lastPlayed, record.sourceFile, 0);
+          insert.run(record.label, record.coreName, record.path, record.playtimeSeconds, record.lastPlayed, record.sourceFile, record.isLindbergh ? 1 : 0);
           imported++;
         } else {
           notes.push(`${file.name}: not a .lpl or .lrtl file, skipped.`);
