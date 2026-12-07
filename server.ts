@@ -24,6 +24,17 @@ import {
 } from "./src/vfnet";
 import { parseLpl, parseLrtl, formatPlaytime } from "./src/retroarch";
 import {
+  expandHome,
+  effectiveRetroarchDirs,
+  candidateSourcePath,
+  resolveExplicitSourcePath,
+} from "./src/retroarch-locations";
+import {
+  refreshRetroarchRecord,
+  refreshAllRetroarch,
+  recomputeCardPlaytime,
+} from "./src/retroarch-refresh";
+import {
   decodeEeprom,
   decodeSram,
   decodeCard,
@@ -55,11 +66,15 @@ import {
   type CloudTransport,
   type CloudImageEntry,
 } from "./src/cloudflare";
-import { mkdir, unlink } from "node:fs/promises";
+import { mkdir, unlink, stat, access } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 const PORT = 3047;
 const DB_PATH = `${import.meta.dir}/vf-card-manager.db`;
 const IMAGE_DIR = `${import.meta.dir}/data/card-images`;
+/** Home of the server process — RetroArch folder defaults live under it. */
+const SERVER_HOME = homedir();
 await mkdir(IMAGE_DIR, { recursive: true });
 const db = openDb(DB_PATH);
 
@@ -190,6 +205,15 @@ function getState() {
       consoles: RA_CONSOLES,
     },
     retroarch: db.query("SELECT * FROM retroarch_records ORDER BY label").all(),
+    retroarchSettings: (() => {
+      const row = db.query(
+        "SELECT playlists_dir, logs_dir FROM retroarch_settings WHERE id = 1",
+      ).get() as { playlists_dir: string; logs_dir: string } | undefined;
+      return effectiveRetroarchDirs(
+        row ? { playlistsDir: row.playlists_dir, logsDir: row.logs_dir } : undefined,
+        SERVER_HOME,
+      );
+    })(),
     lindbergh: db.query("SELECT * FROM lindbergh_records ORDER BY file_name").all(),
     recomps: db.query("SELECT * FROM recomps ORDER BY name").all(),
     vf2nvram: db.query("SELECT * FROM vf2_nvram ORDER BY file_name").all(),
@@ -615,25 +639,91 @@ async function handle(req: Request): Promise<Response> {
     }
   }
 
-  // ---- RetroArch import
+  // ---- RetroArch folder settings + import
+  // The browser file picker cannot supply a full path, so the folders
+  // live here (server-side) and an import may also carry an explicit
+  // path. GET returns the effective folders (stored, or the RetroArch
+  // defaults under the server process home).
+  function getRetroarchSettingsRow() {
+    return db.query("SELECT playlists_dir, logs_dir FROM retroarch_settings WHERE id = 1").get() as
+      | { playlists_dir: string; logs_dir: string }
+      | undefined;
+  }
+  /** Effective folders — the DB row is snake_case, the helper takes camelCase. */
+  function getEffectiveRetroarchDirs() {
+    const row = getRetroarchSettingsRow();
+    return effectiveRetroarchDirs(
+      row ? { playlistsDir: row.playlists_dir, logsDir: row.logs_dir } : undefined,
+      SERVER_HOME,
+    );
+  }
+  if (path === "/api/retroarch/settings" && method === "GET") {
+    return json({
+      ok: true,
+      ...getEffectiveRetroarchDirs(),
+    });
+  }
+  if (path === "/api/retroarch/settings" && method === "POST") {
+    const b = await readJson(req);
+    db.query(
+      "INSERT INTO retroarch_settings (id, playlists_dir, logs_dir) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET playlists_dir = excluded.playlists_dir, logs_dir = excluded.logs_dir",
+    ).run(str(b.playlistsDir).trim(), str(b.logsDir).trim());
+    return json({
+      ok: true,
+      ...getEffectiveRetroarchDirs(),
+    });
+  }
+  /**
+   * Resolve a file's on-disk location at import: an explicit path wins
+   * (a directory has the file name joined onto it); otherwise try the
+   * configured folder for the file kind. The path is stored only when
+   * the file is actually there — a missing directory just finds nothing.
+   */
+  async function resolveImportSourcePath(fileName: string, explicit: string): Promise<string | null> {
+    const dirs = getEffectiveRetroarchDirs();
+    if (explicit.trim()) {
+      let p = expandHome(explicit.trim(), SERVER_HOME);
+      try {
+        const st = await stat(p);
+        if (st.isDirectory()) p = join(p, fileName);
+      } catch {
+        p = resolveExplicitSourcePath(p, fileName);
+      }
+      try {
+        await access(p);
+        return p;
+      } catch {
+        return null;
+      }
+    }
+    const candidate = candidateSourcePath(fileName, dirs);
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {
+      return null;
+    }
+  }
   if (path === "/api/retroarch/import" && method === "POST") {
     const form = await req.formData();
     const files = form.getAll("files").filter((f): f is File => f instanceof File);
     if (files.length === 0) return err("Choose at least one .lpl or .lrtl file.");
+    const sourcePath = str(form.get("sourcePath"));
     let imported = 0;
     let skipped = 0;
     const notes: string[] = [];
     const insert = db.query(
-      "INSERT INTO retroarch_records (label, core_name, path, playtime_seconds, last_played, source_file, is_lindbergh) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO retroarch_records (label, core_name, path, playtime_seconds, last_played, source_file, is_lindbergh, source_path) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     );
     for (const file of files) {
       try {
         const text = await file.text();
+        const location = await resolveImportSourcePath(file.name, sourcePath);
         if (/\.lpl$/i.test(file.name)) {
           const { records, skipped: n } = parseLpl(text, file.name);
           db.query("DELETE FROM retroarch_records WHERE source_file = ?").run(file.name);
           for (const r of records) {
-            insert.run(r.label, r.coreName, r.path, r.playtimeSeconds, r.lastPlayed, r.sourceFile, r.isLindbergh ? 1 : 0);
+            insert.run(r.label, r.coreName, r.path, r.playtimeSeconds, r.lastPlayed, r.sourceFile, r.isLindbergh ? 1 : 0, location);
           }
           imported += records.length;
           skipped += n;
@@ -645,7 +735,7 @@ async function handle(req: Request): Promise<Response> {
             continue;
           }
           db.query("DELETE FROM retroarch_records WHERE source_file = ?").run(file.name);
-          insert.run(record.label, record.coreName, record.path, record.playtimeSeconds, record.lastPlayed, record.sourceFile, record.isLindbergh ? 1 : 0);
+          insert.run(record.label, record.coreName, record.path, record.playtimeSeconds, record.lastPlayed, record.sourceFile, record.isLindbergh ? 1 : 0, location);
           imported++;
         } else {
           notes.push(`${file.name}: not a .lpl or .lrtl file, skipped.`);
@@ -665,18 +755,23 @@ async function handle(req: Request): Promise<Response> {
       return err("Card not found.", 404);
     }
     db.query("UPDATE retroarch_records SET card_id = ? WHERE id = ?").run(cardId || null, Number(retroLink[1]));
-    if (cardId) {
-      const total = db.query(
-        "SELECT COALESCE(SUM(playtime_seconds), 0) AS t FROM retroarch_records WHERE card_id = ?",
-      ).get(cardId) as { t: number };
-      db.query("UPDATE cards SET playtime_seconds = ? WHERE id = ?").run(total.t, cardId);
-    }
+    if (cardId) recomputeCardPlaytime(db, cardId);
     return json({ ok: true });
   }
   const retroDel = path.match(/^\/api\/retroarch\/(\d+)$/);
   if (retroDel && method === "DELETE") {
     db.query("DELETE FROM retroarch_records WHERE id = ?").run(Number(retroDel[1]));
     return json({ ok: true });
+  }
+  // ---- RetroArch refresh (re-read remembered files from disk)
+  const retroRefresh = path.match(/^\/api\/retroarch\/(\d+)\/refresh$/);
+  if (retroRefresh && method === "POST") {
+    const r = await refreshRetroarchRecord(db, Number(retroRefresh[1]));
+    return json({ ok: true, ...r });
+  }
+  if (path === "/api/retroarch/refresh-all" && method === "POST") {
+    const s = await refreshAllRetroarch(db);
+    return json({ ok: true, ...s });
   }
 
   // ---- Sega Lindbergh (linuxloader core) import
@@ -696,7 +791,7 @@ async function handle(req: Request): Promise<Response> {
     const replace = (kind: string, fileName: string) =>
       db.query("DELETE FROM lindbergh_records WHERE kind = ? AND file_name = ?").run(kind, fileName);
     const retroInsert = db.query(
-      "INSERT INTO retroarch_records (label, core_name, path, playtime_seconds, last_played, source_file, is_lindbergh) VALUES (?, ?, ?, ?, ?, ?, 1)",
+      "INSERT INTO retroarch_records (label, core_name, path, playtime_seconds, last_played, source_file, is_lindbergh, source_path) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
     );
     for (const file of files) {
       const name = file.name;
@@ -740,9 +835,10 @@ async function handle(req: Request): Promise<Response> {
           const text = await file.text();
           const { records, skipped: n } = parseLpl(text, name);
           const lind = records.filter((r) => r.isLindbergh);
+          const location = await resolveImportSourcePath(name, str(form.get("sourcePath")));
           db.query("DELETE FROM retroarch_records WHERE source_file = ?").run(name);
           for (const r of lind) {
-            retroInsert.run(r.label, r.coreName, r.path, r.playtimeSeconds, r.lastPlayed, r.sourceFile);
+            retroInsert.run(r.label, r.coreName, r.path, r.playtimeSeconds, r.lastPlayed, r.sourceFile, location);
           }
           imported += lind.length;
           skipped += n + (records.length - lind.length);

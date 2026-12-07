@@ -43,6 +43,11 @@ const VF_SHORT_LABELS: Record<string, string> = {
   vf3: "Virtua Fighter 3",
   vf3tb: "Virtua Fighter 3tb",
   vf4: "Virtua Fighter 4",
+  // "Virtua Fighter 4 Tuned" is the user's own name for the file — the
+  // Naomi final revision of VF4 (the Flycast .card game version 2 is
+  // "VF4 Final Tuned"). Not Lindbergh: it runs on Naomi, not the
+  // linuxloader core.
+  vf4tuned: "Virtua Fighter 4 Tuned",
 };
 
 /** The vf5 family's short ids — their labels come from lindbergh.ts. */

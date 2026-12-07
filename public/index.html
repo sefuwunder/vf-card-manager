@@ -290,10 +290,18 @@
   <div class="ds-grid">
   <section>
     <h2>RetroArch Import</h2>
-    <p class="sub">Upload <code>.lpl</code> playlist files and <code>.lrtl</code> runtime logs. Virtua Fighter entries only — everything else is skipped. Playtime and last played are imported; link a record to a card to count its playtime on that card.</p>
+    <p class="sub">Upload <code>.lpl</code> playlist files and <code>.lrtl</code> runtime logs. Virtua Fighter entries only — everything else is skipped. Playtime and last played are imported; link a record to a card to count its playtime on that card. The browser can't tell the app where a file came from, so set the RetroArch folders below (or paste a file location on import) and the app remembers where each file lives — <b>Refresh</b> then re-reads it from disk without another upload.</p>
+    <form id="retroarch-settings-form">
+      <label>Playlists folder <input name="playlistsDir" id="retroarch-playlists-dir" style="min-width:280px"></label>
+      <label>Logs folder <input name="logsDir" id="retroarch-logs-dir" style="min-width:280px"></label>
+      <button type="submit" class="secondary">Save folders</button>
+    </form>
+    <p class="msg" id="retroarch-settings-msg"></p>
     <form id="retro-form">
       <label>Files <input type="file" name="files" multiple accept=".lpl,.lrtl"></label>
+      <label>File location (optional) <input name="sourcePath" placeholder="/home/salve/.config/retroarch/logs/vf4tuned.lrtl — or a folder" style="min-width:280px"></label>
       <button type="submit">Import</button>
+      <button type="button" id="retro-refresh-all" class="secondary">Refresh all</button>
     </form>
     <p class="msg" id="retro-msg"></p>
     <ul id="retro-list" class="list"></ul>
@@ -419,6 +427,11 @@ function fmtPlaytime(sec) {
   if (h > 0) return h + "h " + m + "m";
   if (m > 0) return m + "m " + s + "s";
   return s + "s";
+}
+/** "logs/vf4tuned.lrtl" — parent dir + file name of a remembered path. */
+function shortPath(p) {
+  const parts = String(p || "").split("/").filter(Boolean);
+  return parts.length > 1 ? parts.slice(-2).join("/") : String(p || "");
 }
 function formatAvg(wins, total) {
   if (!total) return "—";
@@ -925,10 +938,13 @@ function render() {
     vfUnlocks.map((a) => `<li><span class="list-main"><b>${esc(a.title)}</b> · ${esc(a.gameTitle)}<br><span class="list-sub">${esc(a.points)} pts · ${a.hardcore ? "Hardcore" : "Softcore"} · ${esc(a.date || "")}</span></span></li>`).join("")}</ul>` : "";
 
   $("#retro-empty").hidden = st.retroarch.length > 0;
+  $("#retroarch-playlists-dir").value = st.retroarchSettings ? st.retroarchSettings.playlistsDir : "";
+  $("#retroarch-logs-dir").value = st.retroarchSettings ? st.retroarchSettings.logsDir : "";
   $("#retro-list").innerHTML = st.retroarch.map((r) => `<li>
     <span class="list-main"><b>${esc(r.label)}</b>${r.is_lindbergh ? ` <span class="list-sub">· Lindbergh</span>` : ""}<br>
-    <span class="list-sub">${esc(r.core_name || "—")} · ${esc(fmtPlaytime(r.playtime_seconds))} · ${esc(r.last_played || "—")} · ${esc(r.source_file)}</span></span>
+    <span class="list-sub">${esc(r.core_name || "—")} · ${esc(fmtPlaytime(r.playtime_seconds))} · ${esc(r.last_played || "—")} · ${esc(r.source_file)}${r.source_path ? ` · <span title="${esc(r.source_path)}">${esc(shortPath(r.source_path))}</span>` : ""}</span></span>
     <select data-retro-link="${r.id}" class="compact" style="width:auto; flex:none"><option value="">— none —</option>${st.cards.map((c) => `<option value="${c.id}" ${r.card_id === c.id ? "selected" : ""}>${esc(c.character)}</option>`).join("")}</select>
+    <button class="secondary" data-retro-refresh="${r.id}" ${r.source_path ? "" : "disabled title=\"No file location remembered — set it on import\""}>Refresh</button>
     <button class="list-del" data-del-retro="${r.id}">Delete</button></li>`).join("");
 
   $("#lindbergh-empty").hidden = st.lindbergh.length > 0;
@@ -1024,6 +1040,23 @@ document.addEventListener("click", async (e) => {
     else if (ds.delMatch) { await api("/api/matches/" + ds.delMatch, { method: "DELETE" }); await load(); }
     else if (ds.delRagame) { await api("/api/ra/games/" + ds.delRagame, { method: "DELETE" }); await load(); }
     else if (ds.delRetro) { await api("/api/retroarch/" + ds.delRetro, { method: "DELETE" }); await load(); }
+    else if (ds.retroRefresh) {
+      t.disabled = true;
+      try {
+        const r = await postJson("/api/retroarch/" + ds.retroRefresh + "/refresh", {});
+        msg("#retro-msg", r.note, r.status === "updated");
+      } catch (err2) { msg("#retro-msg", err2.message, false); }
+      await load();
+    }
+    else if (t.id === "retro-refresh-all") {
+      t.disabled = true;
+      msg("#retro-msg", "Refreshing…");
+      try {
+        const r = await postJson("/api/retroarch/refresh-all", {});
+        msg("#retro-msg", `Refreshed ${r.updated}, skipped ${r.skipped}.` + (r.notes.length ? " " + r.notes.join(" ") : ""), true);
+      } catch (err2) { msg("#retro-msg", err2.message, false); }
+      await load();
+    }
     else if (ds.delLindbergh) { await api("/api/lindbergh/" + ds.delLindbergh, { method: "DELETE" }); await load(); }
     else if (ds.delRecomp) { await api("/api/recomps/" + ds.delRecomp, { method: "DELETE" }); await load(); }
     else if (ds.delVf2nvram) { await api("/api/vf2nvram/" + ds.delVf2nvram, { method: "DELETE" }); await load(); }
@@ -1144,11 +1177,19 @@ document.addEventListener("submit", async (e) => {
         ? `<table><thead><tr><th>Game</th><th>RA ID</th><th></th></tr></thead><tbody>${r.matches.map((g) => `<tr><td>${esc(g.title)}</td><td>${g.id}</td><td><button class="secondary" data-add-ragame="${g.id}" data-label="${esc(g.title)}">Add</button></td></tr>`).join("")}</tbody></table>`
         : `<p class="empty">No Virtua Fighter games found on that console (searched ${r.total} games).</p>`;
       msg("#ra-discover-msg", "Found " + r.matches.length + " Virtua Fighter game(s).", true);
+    } else if (f.id === "retroarch-settings-form") {
+      const r = await postJson("/api/retroarch/settings", { playlistsDir: get("playlistsDir"), logsDir: get("logsDir") });
+      msg("#retroarch-settings-msg", "Folders saved — imports will look there for the file.", true);
+      $("#retroarch-playlists-dir").value = r.playlistsDir;
+      $("#retroarch-logs-dir").value = r.logsDir;
+      await load();
     } else if (f.id === "retro-form") {
       const files = fd.getAll("files").filter((x) => x instanceof File && x.size > 0);
       if (!files.length) { msg("#retro-msg", "Choose at least one file.", false); return; }
       const up = new FormData();
       files.forEach((x) => up.append("files", x));
+      const sp = get("sourcePath").trim();
+      if (sp) up.append("sourcePath", sp);
       const res = await fetch("/api/retroarch/import", { method: "POST", body: up });
       const r = await res.json();
       if (!res.ok) throw new Error(r.error || "HTTP " + res.status);

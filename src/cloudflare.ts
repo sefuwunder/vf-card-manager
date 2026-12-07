@@ -147,6 +147,26 @@ function hostedImageToCloudImage(v: unknown): CloudImage | null {
   return { mime, data: String(entry.dataBase64 ?? ""), animated };
 }
 
+/**
+ * Normalise one playtime row to the fields a cloud save carries.
+ * Allowlist, not passthrough: local-only columns (notably source_path —
+ * a filesystem path on this device) must never travel in the payload.
+ */
+function normalisePlaytime(r: unknown): Record<string, unknown> {
+  const row = (r ?? {}) as Record<string, unknown>;
+  return {
+    id: finiteId(row.id),
+    label: pickStr(row.label),
+    core_name: row.core_name ?? null,
+    path: row.path ?? null,
+    playtime_seconds: pickNum(row.playtime_seconds),
+    last_played: row.last_played ?? null,
+    source_file: pickStr(row.source_file),
+    card_id: finiteId(row.card_id),
+    is_lindbergh: pickNum(row.is_lindbergh),
+  };
+}
+
 export function buildCloudPayload(parts: {
   cards: unknown[];
   matches: unknown[];
@@ -208,7 +228,7 @@ export function buildCloudPayload(parts: {
     matches,
     vfnetCards: parts.vfnetCards,
     vfmaniaLinks: parts.vfmaniaLinks,
-    playtime: parts.playtime,
+    playtime: (parts.playtime as unknown[]).map(normalisePlaytime),
   };
 }
 

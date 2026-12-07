@@ -96,9 +96,29 @@ Entries from the `linuxloader` core (Sega Lindbergh) are tagged as such.
 A `.lrtl` carries no game label or core info, so its label comes from the
 file name: full titles ("Virtua Fighter 2 (USA)") pass as-is, and short
 game ids are recognised too — vf/vf1 → Virtua Fighter, vf2, vf3, vf3tb,
-vf4, vf5 → Virtua Fighter 5, vf5r → VF5 R, vf5fs → VF5 Final Showdown
+vf4, vf4tuned → Virtua Fighter 4 Tuned (Naomi — not Lindbergh), vf5 →
+Virtua Fighter 5, vf5r → VF5 R, vf5fs → VF5 Final Showdown
 (case-insensitive, with region/revision suffixes, e.g. "VF5 (USA)",
-"vf5fs-rev-a"). The vf5 family is tagged as Lindbergh.
+"vf5fs-rev-a"). The vf5 family is tagged as Lindbergh. "Virtua Fighter 4
+Tuned" is the name the file itself carries (vf4tuned.lrtl).
+
+**Remembered locations + refresh.** The browser file picker cannot supply
+a file's full path, so the app remembers where each file lives another way:
+set the RetroArch **playlists folder** and **logs folder** in the RetroArch
+Import section (defaults: `~/.config/retroarch/playlists` and
+`~/.config/retroarch/logs` under the server process home), or paste a file
+location (a full path, or a folder) on the import form — that wins over the
+folders. The location is stored only when the file is actually there, and
+is shown shortened in each row (full path on hover). **Refresh** on a row,
+or **Refresh all**, re-reads the file from disk: a `.lrtl` updates its
+playtime and last played in place (label stays), a `.lpl` re-runs the
+whole-file replace (card links are kept by matching on label), and a
+linked card's playtime total is recomputed. A record with no remembered
+location, or whose file is gone, is reported as skipped — never an error,
+never a delete. Records imported before this change have no location: set
+the folders, then re-import once, and refresh works from then on. A
+remembered location is a local filesystem path: it never travels in a
+cloud save, and a cloud pull restores playtime rows without locations.
 
 ### Sega Lindbergh (linuxloader core)
 

@@ -422,6 +422,38 @@ describe("Hosted v2 interop (host pushed, repo pulled)", () => {
     expect(bm.opponent).toBe("Sarah");
   });
 
+  test("playtime rows never carry source_path (a local filesystem path) into the cloud", () => {
+    const built = buildCloudPayload({
+      cards: [],
+      matches: [],
+      vfnetCards: [],
+      vfmaniaLinks: [],
+      playtime: [
+        {
+          id: 3,
+          label: "Virtua Fighter 4 Tuned",
+          core_name: null,
+          path: null,
+          playtime_seconds: 2125,
+          last_played: "2026-12-05 14:30:11",
+          source_file: "vf4tuned.lrtl",
+          card_id: null,
+          is_lindbergh: 0,
+          source_path: "/home/salve/.config/retroarch/logs/vf4tuned.lrtl",
+          some_future_column: "must not leak either",
+        },
+      ],
+    });
+    expect(built.playtime).toHaveLength(1);
+    const row = built.playtime[0] as Record<string, unknown>;
+    expect(row.label).toBe("Virtua Fighter 4 Tuned");
+    expect(row.playtime_seconds).toBe(2125);
+    expect(row.source_file).toBe("vf4tuned.lrtl");
+    expect("source_path" in row).toBe(false);
+    expect("some_future_column" in row).toBe(false);
+    expect(JSON.stringify(built)).not.toContain("retroarch/logs");
+  });
+
   test("cloudPush/cloudPull round-trip against a local fake KV", async () => {
     let stored: string | null = null;
     const server = Bun.serve({

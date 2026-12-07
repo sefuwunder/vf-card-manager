@@ -82,6 +82,12 @@ function ensureRetroarchColumns(db: Database): void {
   if (!cols.has("is_lindbergh")) {
     db.exec("ALTER TABLE retroarch_records ADD COLUMN is_lindbergh INTEGER NOT NULL DEFAULT 0");
   }
+  if (!cols.has("source_path")) {
+    // On-disk location the file was imported from, so refresh can
+    // re-read it without another upload. Local only — never in the
+    // cloud payload. NULL for records imported before this existed.
+    db.exec("ALTER TABLE retroarch_records ADD COLUMN source_path TEXT");
+  }
 }
 
 export function openDb(path: string): Database {
@@ -147,6 +153,11 @@ export function openDb(path: string): Database {
       last_played TEXT,
       source_file TEXT NOT NULL,
       card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL
+    );
+    CREATE TABLE IF NOT EXISTS retroarch_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      playlists_dir TEXT NOT NULL DEFAULT '',
+      logs_dir TEXT NOT NULL DEFAULT ''
     );
     CREATE TABLE IF NOT EXISTS recomps (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

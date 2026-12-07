@@ -85,6 +85,24 @@ describe("RetroArch .lrtl", () => {
     expect(isVfEntry(record.label)).toBe(true);
   });
 
+  test("vf4tuned.lrtl: short id resolves to Virtua Fighter 4 Tuned, Naomi (not Lindbergh)", () => {
+    // The user's own file (~/workspace/user/files/vf4tuned.lrtl): a Naomi
+    // play log named by short game id.
+    const { record } = parseLrtl(
+      JSON.stringify({
+        version: "1.0",
+        runtime: "0:35:25",
+        last_played: "2026-12-05 14:30:11",
+      }),
+      "vf4tuned.lrtl",
+    );
+    expect(record.label).toBe("Virtua Fighter 4 Tuned");
+    expect(record.playtimeSeconds).toBe(2125);
+    expect(record.lastPlayed).toBe("2026-12-05 14:30:11");
+    expect(record.isLindbergh).toBe(false);
+    expect(isVfEntry(record.label)).toBe(true);
+  });
+
   test("a genuinely non-VF short name is still not a VF entry", () => {
     const { record } = parseLrtl(
       JSON.stringify({ version: "1.0", runtime: "0:05:00", last_played: "2026-12-07 09:00:00" }),
@@ -104,6 +122,8 @@ describe("resolveVfShortId", () => {
     expect(resolveVfShortId("vf3")).toEqual({ label: "Virtua Fighter 3", isLindbergh: false });
     expect(resolveVfShortId("vf3tb")).toEqual({ label: "Virtua Fighter 3tb", isLindbergh: false });
     expect(resolveVfShortId("vf4")).toEqual({ label: "Virtua Fighter 4", isLindbergh: false });
+    expect(resolveVfShortId("vf4tuned")).toEqual({ label: "Virtua Fighter 4 Tuned", isLindbergh: false });
+    expect(resolveVfShortId("VF4TUNED")).toEqual({ label: "Virtua Fighter 4 Tuned", isLindbergh: false });
     expect(resolveVfShortId("vf5")).toEqual({ label: "Virtua Fighter 5", isLindbergh: true });
     expect(resolveVfShortId("vf5r")).toEqual({ label: "Virtua Fighter 5 R", isLindbergh: true });
     expect(resolveVfShortId("vf5fs")).toEqual({
